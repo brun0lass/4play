@@ -1,10 +1,11 @@
 import type { QuoteSummaryType, UniformPaymentTermType } from '@/contracts/aeris/uniforms.ts'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ListChecks, Minus, Pencil, Plus, Printer, Search, Star, Trash2 } from 'lucide-react'
+import { ClipboardCheck, ListChecks, Minus, Pencil, Plus, Printer, Search, Star, Trash2 } from 'lucide-react'
 import { useDeferredValue, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
 import { useAuth } from '@/auth/AuthProvider'
+import { useNewOrder } from '@/components/NewOrderContext'
 import { archiveQuote, createQuote, updateQuote } from '@/api/uniforms'
 import { track } from '@/lib/analytics'
 import { fetchCustomers } from '@/api/store'
@@ -26,7 +27,8 @@ import { SIZES } from '@/lib/uniforms'
 
 /**
  * Os orçamentos: o papel que a loja manda antes do link do cliente. Faz, salva
- * e imprime (ou salva em PDF). Não vira pedido nem mexe em nada do financeiro.
+ * e imprime (ou salva em PDF). Quando o cliente fecha, vira o pedido pelo
+ * "Novo pedido" já preenchido (F465); sozinho não mexe em nada do financeiro.
  */
 export const OrcamentosPage = () => {
   const { can } = useAuth()
@@ -53,7 +55,8 @@ export const OrcamentosPage = () => {
         }
       >
         <p className="mt-2 text-sm font-semibold text-muted">
-          Monte o orçamento e mande em PDF. Ele não vira pedido: quando o cliente fechar, gere o link.
+          Monte o orçamento e mande em PDF. Quando o cliente fechar, "Virar pedido" abre o pedido com ele; o link
+          para o cliente preencher a grade sai de dentro do pedido.
         </p>
       </PageHeader>
 
@@ -296,6 +299,8 @@ const ChoiceField = ({
 
 const QuoteRow = ({ quote, onEdit }: { quote: QuoteSummaryType; onEdit: () => void }) => {
   const queryClient = useQueryClient()
+  // O orçamento vira pedido (o sócio, 10/11): o "Novo pedido" abre com ele (F465).
+  const openNewOrder = useNewOrder()
   const remove = useMutation({
     mutationFn: () => archiveQuote(quote.id),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: keys.quotes }),
@@ -314,9 +319,24 @@ const QuoteRow = ({ quote, onEdit }: { quote: QuoteSummaryType; onEdit: () => vo
             {` · ${int(quote.lines.length)} ${quote.lines.length === 1 ? 'item' : 'itens'}`}
           </p>
         </div>
-        <p className="display text-xl">{money(quote.total)}</p>
+        <div className="text-right">
+          <p className="display text-xl">{money(quote.total)}</p>
+          {quote.order && (
+            <Link
+              to={`/pedidos/${quote.order.id}`}
+              className="mt-1 inline-flex items-center gap-1 rounded-full bg-lime px-2.5 py-0.5 text-xs font-extrabold"
+            >
+              <ClipboardCheck className="h-3.5 w-3.5" /> Virou o pedido{quote.order.number === null ? '' : ` #${String(quote.order.number)}`}
+            </Link>
+          )}
+        </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
+        {!quote.order && openNewOrder && (
+          <Button size="sm" variant="lime" icon={<ClipboardCheck className="h-3.5 w-3.5" />} onClick={() => openNewOrder(quote)}>
+            Virar pedido
+          </Button>
+        )}
         <Link to={`/orcamentos/${quote.id}/imprimir`}>
           <Button size="sm" variant="ink" icon={<Printer className="h-3.5 w-3.5" />}>
             Imprimir / PDF

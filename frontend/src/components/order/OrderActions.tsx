@@ -99,7 +99,7 @@ export const OrderActions = ({
           <Truck className="h-3.5 w-3.5" /> Inclui o frete de {money(order.freight.amount)}, repassado ao cliente.
         </p>
       )}
-      {open && order.freight?.charged && !order.freightInTotal && <LegacyFreight orderId={orderId} order={order} />}
+      {open && order.freight?.charged && !order.freightInTotal && <LegacyFreight order={order} />}
 
       {!open ? (
         <p className="mt-4 text-xs font-semibold text-muted">Este pedido já saiu da fila. Para mexer, use o Aeris.</p>
@@ -156,32 +156,21 @@ const Figure = ({ label, value, good, warn }: { label: string; value: string; go
 )
 
 /**
- * O pedido de antes da F422: o frete marcado para repassar ainda não está no
- * pedido de vendas, então o sinal e o título não o cobram. Um clique o põe lá
- * (gravar o Atendimento de novo faz o mesmo).
+ * O pedido de antes da F422 cujo frete repassado ainda não está no pedido de
+ * vendas. Os pedidos abertos foram integrados de uma vez (o dono, 18/11: "pode
+ * deixar integrar", sem botão); sobra só o que o Aeris recusou — o pedido que
+ * já tem título — e esse se acerta no Financeiro.
  */
-const LegacyFreight = ({ orderId, order }: { orderId: string; order: OrderFreightInfo }) => {
-  const refresh = useRefresh(orderId)
-  const toast = useToast()
-  const m = useMutation({
-    mutationFn: () => saveFreight(orderId, { version: order.sheetVersion, freight: order.freight }),
-    onSuccess: () => {
-      toast('Frete somado ao pedido.')
-      refresh()
-    },
-  })
+const LegacyFreight = ({ order }: { order: OrderFreightInfo }) => {
   if (!order.freight) return null
   return (
-    <div className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-900">
-      <p>
-        O frete de {money(order.freight.amount)} está para repassar ao cliente, mas ainda não entra no que ele paga (o
-        sinal e o título não o cobram).
-      </p>
-      <Button variant="outline" size="sm" className="mt-2" busy={m.isPending} icon={<Truck className="h-4 w-4" />} onClick={() => m.mutate()}>
-        Somar o frete ao pedido
-      </Button>
-      {m.isError && <div className="mt-2"><ErrorBox message={errorMessage(m.error)} /></div>}
-    </div>
+    <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+      <Truck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <span>
+        O frete de {money(order.freight.amount)} é repassado ao cliente, mas não está no total deste pedido. Gravar o
+        Atendimento soma; se o pedido já tem título, acerte no Financeiro.
+      </span>
+    </p>
   )
 }
 
@@ -511,7 +500,7 @@ const EditDialog = ({
     setReason('')
     setRows(initial())
     setFreight(decimalToInput(order.freight?.amount))
-    setFreightCharged(order.freight?.charged ?? false)
+    setFreightCharged(order.freight?.charged ?? true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 

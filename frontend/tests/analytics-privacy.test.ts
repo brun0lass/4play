@@ -99,3 +99,11 @@ test('a gravação passa sem ser percorrida e o evento descartado continua desca
   assert.equal(event?.properties.$snapshot_data, snapshot)
   assert.equal(prepareEvent(null), null)
 })
+
+test('o link de aprovação da arte (F466) também esconde o token', () => {
+  assert.equal(hideLinkToken(`${ORIGIN}/arte/${TOKEN}`), `${ORIGIN}/arte/:token`)
+  assert.equal(
+    hideLinkToken(`/api/v1/uniforms/public/art-approvals/${TOKEN}/images/x/thumb`),
+    '/api/v1/uniforms/public/art-approvals/:token/images/x/thumb'
+  )
+})

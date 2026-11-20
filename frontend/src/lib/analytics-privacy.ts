@@ -9,8 +9,11 @@
  * o iPhone antigo não compila e derrubaria a página inteira do cliente.
  */
 
-/** A rota da página e a da API; a URL também vai codificada no texto do WhatsApp. */
-const LINK_PATH = /(\/|%2F)(pedido|public\/intakes)(\/|%2F)[\w-]+/gi
+/**
+ * A rota da página e a da API; a URL também vai codificada no texto do
+ * WhatsApp. O link de aprovação da arte (F466) é do mesmo tipo: o token abre.
+ */
+const LINK_PATH = /(\/|%2F)(pedido|arte|public\/intakes|public\/art-approvals)(\/|%2F)[\w-]+/gi
 const LINK_TOKEN = /\/pedido\/([\w-]+)/
 
 const SENSITIVE: readonly RegExp[] = [

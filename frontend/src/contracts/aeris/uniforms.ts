@@ -733,6 +733,31 @@ export const AddGradePieceResponse = z.object({
 
 export type AddGradePieceResponseType = z.infer<typeof AddGradePieceResponse>
 
+/**
+ * O item do pedido com a quantidade que a grade diz (F464). O sócio, 18/11:
+ * "a gente mexe na grade e o item do pedido continua com o valor antigo". A
+ * tela mostra a diferença e oferece um clique; o servidor conta a grade de
+ * novo e só aceita a quantidade que ela dá — `quantity` é a que a pessoa viu,
+ * para não acertar com uma grade que mudou no meio.
+ */
+export const SetGradeQuantityRequest = z.object({
+  productId: z.uuid(),
+  quantity: z.number().int().min(1).max(100_000),
+})
+
+export type SetGradeQuantityBody = z.input<typeof SetGradeQuantityRequest>
+
+export const SetGradeQuantityResponse = z.object({
+  description: z.string(),
+  from: z.number(),
+  quantity: z.number().int(),
+  total: z.string(),
+})
+
+export type SetGradeQuantityResponseType = z.infer<
+  typeof SetGradeQuantityResponse
+>
+
 export const ProductionSheetVersionResponse = z.object({
   version: z.number().int(),
 })
@@ -1609,9 +1634,15 @@ export const CreateIntakeRequest = z
     /** O prazo de produção: o despacho sem evento é o envio mais estes dias (F233). */
     leadDays: z.number().int().min(1).max(180).default(30),
     message: optionalText(500),
+    /**
+     * O link feito de dentro do pedido (F465): o cliente, as peças e o tecido
+     * vêm do pedido, e conferir grava a grade e os nomes nele.
+     */
+    orderId: z.uuid().nullable().default(null),
   })
   .refine(
     (value) =>
+      value.orderId !== null ||
       value.customerPartyId !== null ||
       value.phone !== null ||
       value.email !== null,
@@ -1622,7 +1653,9 @@ export const CreateIntakeRequest = z
   )
   .refine(
     (value) =>
-      value.customerPartyId !== null || (value.contactName?.length ?? 0) >= 2,
+      value.orderId !== null ||
+      value.customerPartyId !== null ||
+      (value.contactName?.length ?? 0) >= 2,
     { message: 'Diga o nome do cliente.', path: ['contactName'] }
   )
 
@@ -1658,6 +1691,11 @@ export const IntakeSummary = z.object({
   order: z
     .object({ id: z.string(), number: z.number().int().nullable() })
     .nullable(),
+  /** O pedido de onde o link foi feito (F465): conferir grava nele. */
+  targetOrder: z
+    .object({ id: z.string(), number: z.number().int().nullable() })
+    .nullable()
+    .default(null),
   version: z.number().int(),
 })
 
@@ -1665,6 +1703,8 @@ export type IntakeSummaryType = z.infer<typeof IntakeSummary>
 
 export const IntakeListQuery = z.object({
   statuses: csv(z.enum(INTAKE_STATUS_VALUES)),
+  /** Só os links feitos de dentro deste pedido (F465). */
+  orderId: z.uuid().optional(),
 })
 
 export const IntakeListResponse = z.object({ intakes: z.array(IntakeSummary) })
@@ -1845,6 +1885,11 @@ export type UpdateQuoteBody = z.input<typeof UpdateQuoteRequest>
 export const QuoteSummary = z.object({
   id: z.string(),
   number: z.number().int(),
+  /** O pedido que o orçamento virou (F465); nulo enquanto é só papel. */
+  order: z
+    .object({ id: z.string(), number: z.number().int().nullable() })
+    .nullable()
+    .default(null),
   date: z.string(),
   validDays: z.number().int(),
   /** A data do orçamento mais os dias de validade. */
@@ -1882,6 +1927,17 @@ export type QuoteSummaryType = z.infer<typeof QuoteSummary>
 export const QuoteListResponse = z.object({ quotes: z.array(QuoteSummary) })
 
 export const QuoteResponse = z.object({ quote: QuoteSummary })
+
+/**
+ * O orçamento virou o pedido (F465): a tela cria o pedido pelo "Novo pedido"
+ * já preenchido com o orçamento e diz aqui qual foi.
+ */
+export const LinkQuoteOrderRequest = z.object({
+  version: z.number().int().positive(),
+  orderId: z.uuid(),
+})
+
+export type LinkQuoteOrderBody = z.input<typeof LinkQuoteOrderRequest>
 
 // ---------------------------------------------------------------------------
 // O andamento da grade e as ocorrências (F234)
@@ -2922,3 +2978,103 @@ export const ClientEventListResponse = z.object({
 export type ClientEventListResponseType = z.infer<
   typeof ClientEventListResponse
 >
+
+// ---------------------------------------------------------------------------
+// O link de aprovação da arte (F466)
+// ---------------------------------------------------------------------------
+
+/** "expirado" é só da leitura: o link aberto que passou da validade. */
+export const ArtApprovalViewSchema = z.enum([
+  'aberto',
+  'aprovado',
+  'ajuste',
+  'cancelado',
+  'expirado',
+])
+
+export type ArtApprovalView = z.infer<typeof ArtApprovalViewSchema>
+
+export const ArtApprovalSummary = z.object({
+  id: z.string(),
+  /** O pedaço do endereço: `/arte/<token>` na tela da loja. */
+  token: z.string(),
+  status: ArtApprovalViewSchema,
+  /** As imagens que o cliente vê, na ordem; a primeira é a grande. */
+  attachmentIds: z.array(z.string()),
+  message: z.string().nullable(),
+  expiresAt: z.string(),
+  respondedName: z.string().nullable(),
+  respondedComment: z.string().nullable(),
+  respondedAt: z.string().nullable(),
+  createdByName: z.string().nullable(),
+  createdAt: z.string(),
+})
+
+export type ArtApprovalSummaryType = z.infer<typeof ArtApprovalSummary>
+
+export const ArtApprovalListResponse = z.object({
+  approvals: z.array(ArtApprovalSummary),
+})
+
+export const ArtApprovalResponse = z.object({ approval: ArtApprovalSummary })
+
+export const CreateArtApprovalRequest = z.object({
+  attachmentIds: z
+    .array(z.uuid())
+    .min(1, 'Escolha pelo menos uma imagem da arte.')
+    .max(12, 'No máximo 12 imagens.')
+    .refine(
+      (ids) => new Set(ids).size === ids.length,
+      'A mesma imagem duas vezes.'
+    ),
+  message: optionalText(500),
+  expiresInDays: z.number().int().min(1).max(60).default(7),
+})
+
+export type CreateArtApprovalBody = z.input<typeof CreateArtApprovalRequest>
+
+export const PublicArtApprovalResponse = z.object({
+  status: ArtApprovalViewSchema,
+  orderNumber: z.number().int().nullable(),
+  customerName: z.string().nullable(),
+  message: z.string().nullable(),
+  images: z.array(
+    z.object({
+      id: z.string(),
+      url: z.string(),
+      thumbUrl: z.string(),
+      caption: z.string().nullable(),
+    })
+  ),
+  expiresAt: z.string(),
+  respondedName: z.string().nullable(),
+  respondedComment: z.string().nullable(),
+  respondedAt: z.string().nullable(),
+})
+
+export type PublicArtApprovalResponseType = z.infer<
+  typeof PublicArtApprovalResponse
+>
+
+export const AnswerArtApprovalRequest = z
+  .object({
+    decision: z.enum(['aprovado', 'ajuste']),
+    name: z
+      .string()
+      .trim()
+      .min(2, 'Diga o seu nome.')
+      .max(120, 'O nome tem no máximo 120 letras.'),
+    comment: optionalText(2000),
+  })
+  .refine(
+    (value) => value.decision === 'aprovado' || (value.comment?.length ?? 0) >= 3,
+    { message: 'Diga o que precisa mudar na arte.', path: ['comment'] }
+  )
+
+export type AnswerArtApprovalBody = z.input<typeof AnswerArtApprovalRequest>
+
+export const ArtApprovalImageParams = z.object({
+  token: z.string().min(32).max(64),
+  attachmentId: z.uuid(),
+  rendition: z.string(),
+})

@@ -121,6 +121,13 @@ const RevisionEntry = ({ revision, seeMoney }: { revision: Revision; seeMoney: b
   )
 }
 
+/** Quem fez: a pessoa da equipe, ou o cliente que respondeu pelo link (F466). */
+const actorOf = (entry: ProductionTimelineEntryType): string => {
+  if (entry.type === 'event' && entry.detail.via === 'cliente' && typeof entry.detail.name === 'string')
+    return `${entry.detail.name} (cliente)`
+  return entry.actorName ?? 'Sistema'
+}
+
 const describe = (entry: ProductionTimelineEntryType): string => {
   if (entry.type === 'stage') {
     const to = STAGE_META[entry.to].label
@@ -138,6 +145,14 @@ const describe = (entry: ProductionTimelineEntryType): string => {
       : `moveu ${who}de ${STAGE_META[entry.from].label} para ${to}${printers}${forced}`
   }
   if (entry.type === 'event') {
+    // O link de dentro do pedido (F465) grava a grade no pedido que já existe.
+    if (entry.kind === 'link' && entry.detail.applied === true) return 'gravou a grade e os nomes que o cliente mandou pelo link'
+    // A arte pelo link de aprovação (F466).
+    if (entry.kind === 'arte' && entry.detail.via === 'link') return 'mandou a arte para o cliente aprovar (link)'
+    if (entry.kind === 'arte' && entry.detail.via === 'cliente') {
+      const comment = typeof entry.detail.comment === 'string' ? `: “${entry.detail.comment}”` : ''
+      return entry.detail.to === 'aprovada' ? 'aprovou a arte pelo link' : `pediu ajuste na arte pelo link${comment}`
+    }
     const text = EVENT_TEXT[entry.kind] ?? entry.kind
     const fields = Array.isArray(entry.detail.fields)
       ? (entry.detail.fields as unknown[]).flatMap((f) => (typeof f === 'string' && SHEET_FIELDS[f] ? [SHEET_FIELDS[f]] : []))
@@ -235,7 +250,7 @@ export const Timeline = ({
               </div>
             ) : (
               <p className="text-sm">
-                <strong className="font-extrabold">{entry.actorName ?? 'Sistema'}</strong>{' '}
+                <strong className="font-extrabold">{actorOf(entry)}</strong>{' '}
                 <span className={entry.type === 'stage' && entry.forced ? 'text-red-700' : ''}>{describe(entry)}</span>
                 <span className="ml-2 text-[11px] text-muted" title={dateTime(entry.occurredAt)}>{ago(entry.occurredAt)}</span>
               </p>

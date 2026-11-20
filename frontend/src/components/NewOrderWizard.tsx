@@ -20,7 +20,8 @@ import { useNavigate } from 'react-router'
 import { confirmOrder, createOrder, uuidv7 } from '@/api/sales'
 import { track } from '@/lib/analytics'
 import { fetchCustomers } from '@/api/store'
-import { assignDesigner, saveSheet } from '@/api/uniforms'
+import { assignDesigner, linkQuoteOrder, saveSheet } from '@/api/uniforms'
+import type { QuoteSummaryType } from '@/contracts/aeris/uniforms.ts'
 import { fetchFabrics, storeKeys } from '@/api/uniform-store'
 import { useAuth } from '@/auth/AuthProvider'
 import { NewCustomerDialog } from '@/components/NewCustomerDialog'
@@ -62,9 +63,12 @@ const lineTotal = (line: Line): number =>
 export const NewOrderWizard = ({
   open,
   onClose,
+  quote = null,
 }: {
   open: boolean
   onClose: () => void
+  /** O orçamento que vira este pedido (F465): cliente, itens e frete vêm dele. */
+  quote?: QuoteSummaryType | null
 }) => {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -98,8 +102,12 @@ export const NewOrderWizard = ({
   const [notes, setNotes] = useState('')
   // O frete combinado (F296): o custo e se vai para o cliente.
   const [freight, setFreight] = useState('')
-  const [freightCharged, setFreightCharged] = useState(false)
+  // A 4Play sempre soma o frete (o dono, 18/11): a caixa vem marcada.
+  const [freightCharged, setFreightCharged] = useState(true)
   const [orderId, setOrderId] = useState(uuidv7)
+  // A linha do orçamento que a pessoa está trocando pelo produto da loja.
+  const [quoteLine, setQuoteLine] = useState<number | null>(null)
+  const [usedQuoteLines, setUsedQuoteLines] = useState<number[]>([])
 
   useEffect(() => {
     if (!open) return
@@ -118,9 +126,22 @@ export const NewOrderWizard = ({
     setPersonalized(false)
     setNotes('')
     setFreight('')
-    setFreightCharged(false)
+    setFreightCharged(true)
     setOrderId(uuidv7())
-  }, [open, session?.user.id])
+    setQuoteLine(null)
+    setUsedQuoteLines([])
+    if (quote) {
+      // Do orçamento: o nome para achar o cliente, o frete e de onde veio.
+      setSearch(quote.customerName)
+      setFreight(Number(quote.freightAmount) > 0 ? decimalToInput(quote.freightAmount) : '')
+      setNotes([`Do orçamento nº ${String(quote.number)}`, quote.project].filter(Boolean).join(' — '))
+      if (quote.salespersonName) {
+        const seller = members.data?.find((member) => member.displayName === quote.salespersonName)
+        if (seller) setSalesperson(seller.userId)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, session?.user.id, quote?.id])
 
   const deferred = useDeferredValue(search.trim())
   const customers = useQuery({
@@ -214,6 +235,14 @@ export const NewOrderWizard = ({
           }
         }
       }
+      if (quote) {
+        try {
+          await linkQuoteOrder(quote.id, { version: quote.version, orderId: created.id })
+          void queryClient.invalidateQueries({ queryKey: keys.quotes })
+        } catch (error) {
+          toast(`Pedido criado, mas o orçamento não ficou ligado a ele: ${errorMessage(error)}`, 'error')
+        }
+      }
       return { id: created.id, number, confirmed }
     },
     onSuccess: ({ id, number, confirmed }) => {
@@ -232,7 +261,7 @@ export const NewOrderWizard = ({
     <>
       <Modal
         open={open && !newCustomer}
-        title="Novo pedido"
+        title={quote ? `Novo pedido do orçamento nº ${String(quote.number)}` : 'Novo pedido'}
         wide
         onClose={() => {
           if (submit.isPending) return
@@ -392,6 +421,17 @@ export const NewOrderWizard = ({
               O que o cliente vai levar e por quanto. A grade por tamanho e os
               nomes/números você preenche depois, na ficha.
             </p>
+            {quote && (
+              <QuotePanel
+                quote={quote}
+                used={usedQuoteLines}
+                picking={quoteLine}
+                onPick={(index) => {
+                  setQuoteLine(index)
+                  setPicking(true)
+                }}
+              />
+            )}
             {lines.length > 0 && (
               <div className="mb-3 space-y-2">
                 {lines.map((line) => (
@@ -547,21 +587,33 @@ export const NewOrderWizard = ({
                   fabricId={fabric || undefined}
                   onPick={(product) => {
                     setFabric(product.fabricId)
+                    // Escolhido para uma linha do orçamento: a quantidade e o preço combinados.
+                    const fromQuote = quoteLine === null ? undefined : quote?.lines[quoteLine]
                     setLines((all) => [
                       ...all,
-                      {
-                        ...product,
-                        key: crypto.randomUUID(),
-                        quantity: '10',
-                        automaticPrice: true,
-                        price: decimalToInput(
-                          [...product.tiers]
-                            .reverse()
-                            .find((tier) => tier.minQuantity <= 10)?.unitPrice ??
-                            product.basePrice
-                        ),
-                      },
+                      fromQuote
+                        ? {
+                            ...product,
+                            key: crypto.randomUUID(),
+                            quantity: String(fromQuote.quantity),
+                            automaticPrice: false,
+                            price: decimalToInput(fromQuote.unitPrice),
+                          }
+                        : {
+                            ...product,
+                            key: crypto.randomUUID(),
+                            quantity: '10',
+                            automaticPrice: true,
+                            price: decimalToInput(
+                              [...product.tiers]
+                                .reverse()
+                                .find((tier) => tier.minQuantity <= 10)?.unitPrice ??
+                                product.basePrice
+                            ),
+                          },
                     ])
+                    if (quoteLine !== null) setUsedQuoteLines((used) => [...used, quoteLine])
+                    setQuoteLine(null)
                     setPicking(false)
                   }}
                 />
@@ -773,5 +825,64 @@ const Chips = ({
         {label}
       </button>
     ))}
+  </div>
+)
+
+/**
+ * As linhas do orçamento ao lado do "Novo pedido" (F465). O orçamento é texto
+ * para o cliente ("Conjuntos de camisas com shorts dryfit"); o pedido precisa
+ * do produto da loja, com o tecido. A pessoa escolhe o produto de cada linha,
+ * e a quantidade e o preço combinados vêm junto.
+ */
+const QuotePanel = ({
+  quote,
+  used,
+  picking,
+  onPick,
+}: {
+  quote: QuoteSummaryType
+  used: readonly number[]
+  picking: number | null
+  onPick: (index: number) => void
+}) => (
+  <div className="mb-4 rounded-2xl border-2 border-dashed border-ink/20 p-3">
+    <p className="mb-2 text-xs font-extrabold tracking-wide uppercase">
+      Do orçamento nº {int(quote.number)} · {quote.customerName}
+    </p>
+    <ul className="space-y-2">
+      {quote.lines.map((line, index) => {
+        const done = used.includes(index)
+        return (
+          <li
+            key={index}
+            className={clsx(
+              'flex flex-wrap items-center gap-3 rounded-xl px-3 py-2 text-sm',
+              done ? 'bg-lime/40' : picking === index ? 'bg-lime' : 'bg-paper'
+            )}
+          >
+            <span className="w-12 text-right font-extrabold">{int(line.quantity)}</span>
+            <span className="min-w-0 flex-1">
+              {line.description}
+              {line.size && <span className="text-muted"> · {line.size}</span>}
+            </span>
+            <span className="text-xs font-semibold whitespace-nowrap">{money(line.unitPrice)} cada</span>
+            {done ? (
+              <span className="inline-flex items-center gap-1 text-xs font-bold">
+                <Check className="h-3.5 w-3.5" /> No pedido
+              </span>
+            ) : (
+              <Button size="sm" variant={picking === index ? 'ink' : 'outline'} onClick={() => onPick(index)}>
+                {picking === index ? 'Escolha o produto abaixo' : 'Escolher o produto'}
+              </Button>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+    {Number(quote.otherAmount) > 0 && (
+      <p className="mt-2 text-xs text-muted">
+        O orçamento tem {money(quote.otherAmount)} em "outros": ponha no pedido pelo produto certo, se valer.
+      </p>
+    )}
   </div>
 )

@@ -852,7 +852,7 @@ const CreatedDialog = ({
   )
 }
 
-const ReviewDialog = ({
+export const ReviewDialog = ({
   id,
   onClose,
 }: {
@@ -867,7 +867,12 @@ const ReviewDialog = ({
     mutationFn: () => convertIntake(id ?? '', detail.data?.intake.version ?? 0),
     onSuccess: (order) => {
       track('link_virou_pedido', detail.data ? linkProps(detail.data.intake.token) : {})
-      toast(`Pedido ${orderRef(order)} criado. Ele está em Atendimento.`)
+      toast(
+        target
+          ? `Grade e nomes gravados no pedido ${orderRef(order)}.`
+          : `Pedido ${orderRef(order)} criado. Ele está em Atendimento.`
+      )
+      void queryClient.invalidateQueries({ queryKey: keys.order(order.id) })
       void queryClient.invalidateQueries({ queryKey: keys.intakesAll })
       void queryClient.invalidateQueries({ queryKey: keys.queueAll })
       onClose()
@@ -875,6 +880,8 @@ const ReviewDialog = ({
     },
   })
   const submission = detail.data?.submission ?? null
+  // O link de dentro do pedido (F465): conferir grava no pedido que já existe.
+  const target = detail.data?.intake.targetOrder ?? null
   const customer = submission?.customer ?? null
   const previous = detail.data?.previous ?? null
   const changes = previous && submission ? intakeChanges(previous, submission) : null
@@ -900,7 +907,9 @@ const ReviewDialog = ({
             disabled={detail.data?.intake.status !== 'enviado'}
             onClick={() => convert.mutate()}
           >
-            Está certo — criar o pedido
+            {target
+              ? `Está certo — gravar no pedido${target.number === null ? '' : ` #${String(target.number)}`}`
+              : 'Está certo — criar o pedido'}
           </Button>
         </>
       }
@@ -909,6 +918,13 @@ const ReviewDialog = ({
       {detail.isError && <ErrorBox message={errorMessage(detail.error)} />}
       {detail.data && submission && (
         <div className="space-y-5 text-sm">
+          {target && (
+            <p className="rounded-2xl bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+              Este link é do pedido{target.number === null ? '' : ` #${String(target.number)}`}. Gravar troca a grade e os
+              personalizados de agora do pedido pelos que o cliente mandou; os itens e o preço ficam como estão — se a
+              quantidade mudou, a ficha mostra para acertar.
+            </p>
+          )}
           {changes && (
             <section className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4">
               <p className="mb-2 text-xs font-extrabold tracking-wide uppercase">

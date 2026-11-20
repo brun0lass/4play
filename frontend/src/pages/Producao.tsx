@@ -1,6 +1,6 @@
 import { clsx } from 'clsx'
-import { AlertTriangle, Eye, EyeOff, KanbanSquare, List, PackageCheck, Plus, RefreshCw, Search, Sheet, SlidersHorizontal, User } from 'lucide-react'
-import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, ChevronLeft, ChevronRight, Eye, EyeOff, KanbanSquare, List, PackageCheck, Plus, RefreshCw, Search, Sheet, SlidersHorizontal, User } from 'lucide-react'
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { OrderCard } from '@/components/OrderCard'
 import { useStageMover } from '@/components/StageMover'
@@ -16,6 +16,92 @@ import { useBoardPrefs } from '@/lib/board-prefs'
 import { rememberOrderList } from '@/lib/order-nav'
 import { useQueue, useViewer } from '@/lib/queries'
 import { DELIVERED_LIST, STAGES, STAGE_META, partsOf, type Part, type Stage } from '@/lib/uniforms'
+
+/** O que fica abaixo da lista de cards dentro da tela: o topo da coluna, o "Ver os que já saíram", a barra. */
+const BELOW_LIST = 132
+/** A lista de cards nunca fica mais baixa que isto, nem numa tela pequena. */
+const MIN_LIST = 260
+
+/**
+ * Ir para o lado no quadro (o sócio, 18/11: "estou pesquisando um pedido e ele
+ * não dá a opção de ir lateralmente"). As colunas eram mais altas que a tela,
+ * então a barra de rolagem de lado ficava lá embaixo, fora da vista. Agora:
+ *  - a altura das colunas cabe na tela, e a barra (mais grossa) aparece;
+ *  - as setas ‹ › em cima andam de duas em duas etapas;
+ *  - arrastar o fundo do quadro (fora dos cards) leva para o lado, como num mapa.
+ */
+const useBoardScroll = (deps: readonly unknown[]) => {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [height, setHeight] = useState(480)
+  const [edges, setEdges] = useState({ canLeft: false, canRight: false })
+  const [panning, setPanning] = useState(false)
+  const start = useRef<{ x: number; left: number } | null>(null)
+
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const measure = () => {
+      const top = element.getBoundingClientRect().top + window.scrollY
+      setHeight(Math.max(MIN_LIST, window.innerHeight - top - BELOW_LIST))
+      setEdges({
+        canLeft: element.scrollLeft > 4,
+        canRight: element.scrollLeft + element.clientWidth < element.scrollWidth - 4,
+      })
+    }
+    measure()
+    element.addEventListener('scroll', measure, { passive: true })
+    window.addEventListener('resize', measure)
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    if (element.firstElementChild) observer.observe(element.firstElementChild)
+    return () => {
+      element.removeEventListener('scroll', measure)
+      window.removeEventListener('resize', measure)
+      observer.disconnect()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+
+  const by = (direction: 1 | -1) => {
+    const element = ref.current
+    if (!element) return
+    // Duas colunas (w-72 + o espaço entre elas) por clique.
+    element.scrollBy({ left: direction * 2 * (288 + 16), behavior: 'smooth' })
+  }
+
+  const pan = {
+    onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0 || event.pointerType !== 'mouse') return
+      const target = event.target as HTMLElement
+      // O card arrasta para mudar de etapa; link, botão e campo fazem o deles.
+      if (target.closest('[draggable="true"], a, button, input, select, textarea, label')) return
+      start.current = { x: event.clientX, left: ref.current?.scrollLeft ?? 0 }
+    },
+    onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => {
+      const from = start.current
+      const element = ref.current
+      if (!from || !element) return
+      const moved = event.clientX - from.x
+      if (!panning && Math.abs(moved) < 6) return
+      if (!panning) {
+        setPanning(true)
+        element.setPointerCapture(event.pointerId)
+      }
+      element.scrollLeft = from.left - moved
+    },
+    onPointerUp: (event: React.PointerEvent<HTMLDivElement>) => {
+      start.current = null
+      if (panning) ref.current?.releasePointerCapture(event.pointerId)
+      setPanning(false)
+    },
+    onPointerCancel: () => {
+      start.current = null
+      setPanning(false)
+    },
+  }
+
+  return { ref, height, ...edges, by, pan, panning }
+}
 
 /**
  * O quadro da fábrica: uma coluna por etapa, o pedido anda arrastando.
@@ -40,6 +126,7 @@ const Board = () => {
   const [dragOver, setDragOver] = useState<Stage | null>(null)
   const { prefs, update } = useBoardPrefs()
   const [customizing, setCustomizing] = useState(false)
+  const scroll = useBoardScroll([queue.data === undefined, prefs.hidden.length, prefs.collapseEmpty, prefs.compact])
 
   // Um card por leva (F230): o pedido dividido aparece em cada etapa em que tem peça.
   const columns = useMemo(() => {
@@ -149,18 +236,45 @@ const Board = () => {
         <Empty title="A fila está vazia">
           <p>Todo pedido novo entra aqui na etapa Atendimento e vai andando até Pronto.</p>
 {openNewOrder && (
-          <Button variant="lime" className="mt-4" icon={<Plus className="h-4 w-4" />} onClick={openNewOrder}>
+          <Button variant="lime" className="mt-4" icon={<Plus className="h-4 w-4" />} onClick={() => openNewOrder()}>
             Criar o primeiro pedido
           </Button>
 )}
         </Empty>
       )}
 
-      {queue.data && queue.data.total > 0 && (
-        <p className="mb-3 text-xs font-semibold text-muted">
-          Para mudar a etapa, <strong className="text-ink">arraste o card</strong> para outra coluna ou use o
-          botão preto no pé do card. Clique no card para abrir a ficha.
-        </p>
+      {queue.data && (queue.data.total > 0 || filtered) && (
+        <div className="mb-3 flex items-center gap-3">
+          <p className="flex-1 text-xs font-semibold text-muted">
+            Para mudar a etapa, <strong className="text-ink">arraste o card</strong> para outra coluna ou use o
+            botão preto no pé do card. Clique no card para abrir a ficha.
+          </p>
+          {(scroll.canLeft || scroll.canRight) && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <span className="hidden text-xs font-bold text-muted sm:inline">Ver as outras etapas</span>
+              <button
+                type="button"
+                onClick={() => scroll.by(-1)}
+                disabled={!scroll.canLeft}
+                aria-label="Etapas anteriores"
+                title="Etapas anteriores"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-lime transition hover:bg-ink/85 disabled:bg-black/10 disabled:text-muted"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scroll.by(1)}
+                disabled={!scroll.canRight}
+                aria-label="Próximas etapas"
+                title="Próximas etapas"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-lime transition hover:bg-ink/85 disabled:bg-black/10 disabled:text-muted"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </div>
+          )}
+        </div>
       )}
 
       {queue.data && prefs.hidden.length > 0 && (() => {
@@ -175,7 +289,12 @@ const Board = () => {
       })()}
 
       {queue.data && (queue.data.total > 0 || filtered) && (
-        <div className="scroll-thin -mx-4 overflow-x-auto px-4 pb-4 sm:-mx-8 sm:px-8">
+        <div
+          ref={scroll.ref}
+          {...scroll.pan}
+          className={clsx('scroll-board -mx-4 overflow-x-auto px-4 pb-3 sm:-mx-8 sm:px-8', scroll.panning && 'cursor-grabbing select-none')}
+          style={{ '--board-h': `${String(scroll.height)}px` } as React.CSSProperties}
+        >
           <div className="flex min-w-max gap-4">
             {STAGES.filter((stage) => !prefs.hidden.includes(stage)).map((stage) => {
               const meta = STAGE_META[stage]
@@ -254,7 +373,7 @@ const Board = () => {
                       <span className="block text-[10px] font-semibold text-muted">{int(pieces)} pç</span>
                     </div>
                   </header>
-                  <div className="scroll-thin flex max-h-[calc(100vh-17rem)] min-h-24 flex-col gap-2 overflow-y-auto px-0.5 pb-1">
+                  <div className="scroll-thin flex max-h-[var(--board-h)] min-h-24 flex-col gap-2 overflow-y-auto px-0.5 pb-1">
                     {parts.map((part) => (
                       <OrderCard
                         key={part.key}
@@ -417,7 +536,7 @@ export const ProducaoPage = () => {
               ))}
             </div>
 {openNewOrder && (
-            <Button variant="lime" icon={<Plus className="h-4 w-4" strokeWidth={3} />} onClick={openNewOrder}>
+            <Button variant="lime" icon={<Plus className="h-4 w-4" strokeWidth={3} />} onClick={() => openNewOrder()}>
               Novo pedido
             </Button>
 )}

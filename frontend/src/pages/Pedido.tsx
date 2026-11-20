@@ -7,11 +7,13 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { repeatOrder } from '@/api/uniforms'
 import { CustomerHistory } from '@/components/CustomerHistory'
 import { ArtForm, PrintersForm } from '@/components/ficha/ArtAndPrinters'
+import { ArtApprovalPanel } from '@/components/ficha/ArtApprovalPanel'
 import { ArtMock } from '@/components/ficha/ArtMock'
 import { FichaContext, Section, useFichaRegistry } from '@/components/ficha/Section'
 import { Attachments } from '@/components/ficha/Attachments'
 import { GradeEditor } from '@/components/ficha/GradeEditor'
 import { OrderItems } from '@/components/ficha/OrderItems'
+import { OrderLinkPanel } from '@/components/ficha/OrderLinkPanel'
 import { PersonalizationEditor } from '@/components/ficha/PersonalizationEditor'
 import { SheetForm } from '@/components/ficha/SheetForm'
 import { LevasPanel } from '@/components/order/Levas'
@@ -348,6 +350,7 @@ const Pedido = () => {
           </div>
 
           <div role="tabpanel" hidden={tab !== 'grade'} className="space-y-6">
+            {open && <OrderLinkPanel order={order} editable={canWork(viewer, 'atendimento')} />}
             <OrderItems
               order={order}
               counted={[...grade, ...personalization]}
@@ -380,7 +383,16 @@ const Pedido = () => {
               <ArtForm order={order} editable={open && canWork(viewer, 'arte')} readOnlyReason={closedReason} />
               <PrintersForm order={order} editable={open && canWork(viewer, 'producao')} readOnlyReason={closedReason} />
             </div>
-            <Attachments orderId={order.id} attachments={attachments} editable={open} />
+            <div className="space-y-6">
+              <Attachments orderId={order.id} attachments={attachments} editable={open} />
+              {open && (
+                <ArtApprovalPanel
+                  orderId={order.id}
+                  attachments={attachments}
+                  editable={canWork(viewer, 'arte') || canWork(viewer, 'atendimento')}
+                />
+              )}
+            </div>
           </div>
 
           <div role="tabpanel" hidden={tab !== 'levas'}>

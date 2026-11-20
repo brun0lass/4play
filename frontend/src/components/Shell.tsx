@@ -18,6 +18,7 @@ import { CoBrand } from '@/components/CoBrand'
 import { Logo } from '@/components/Logo'
 import { NewOrderContext, useNewOrder } from '@/components/NewOrderContext'
 import { NewOrderWizard } from '@/components/NewOrderWizard'
+import type { QuoteSummaryType } from '@/contracts/aeris/uniforms.ts'
 import { Avatar } from '@/components/ui'
 
 const readSidebarGroups = (key: string, pathname: string): SidebarGroups => {
@@ -226,6 +227,7 @@ const Sidebar = ({
 export const Shell = () => {
   const [open, setOpen] = useState(false)
   const [newOrder, setNewOrder] = useState(false)
+  const [fromQuote, setFromQuote] = useState<QuoteSummaryType | null>(null)
   const { hasFeature, session, can } = useAuth()
   const access = useAccess()
   const { pathname } = useLocation()
@@ -251,7 +253,14 @@ export const Shell = () => {
 
   return (
     <NewOrderContext.Provider
-      value={access.createOrder ? () => setNewOrder(true) : null}
+      value={
+        access.createOrder
+          ? (quote?: QuoteSummaryType) => {
+              setFromQuote(quote ?? null)
+              setNewOrder(true)
+            }
+          : null
+      }
     >
       <div className="flex h-full">
         <aside className="no-print hidden w-64 shrink-0 lg:block">
@@ -317,7 +326,7 @@ export const Shell = () => {
           )}
           <Outlet />
         </main>
-        <NewOrderWizard open={newOrder} onClose={() => setNewOrder(false)} />
+        <NewOrderWizard open={newOrder} quote={fromQuote} onClose={() => setNewOrder(false)} />
       </div>
     </NewOrderContext.Provider>
   )

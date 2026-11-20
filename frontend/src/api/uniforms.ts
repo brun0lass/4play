@@ -118,6 +118,20 @@ import {
   type AddGradePieceBody,
   AddGradePieceRequest,
   AddGradePieceResponse,
+  type SetGradeQuantityBody,
+  AnswerArtApprovalRequest,
+  ArtApprovalListResponse,
+  ArtApprovalResponse,
+  CreateArtApprovalRequest,
+  PublicArtApprovalResponse,
+  type AnswerArtApprovalBody,
+  type ArtApprovalSummaryType,
+  type CreateArtApprovalBody,
+  type PublicArtApprovalResponseType,
+  LinkQuoteOrderRequest,
+  type LinkQuoteOrderBody,
+  SetGradeQuantityRequest,
+  SetGradeQuantityResponse,
   type UpdateOrderFreightBody,
   type UpdateProductionSheetBody,
   UpdateOrderFreightRequest,
@@ -185,6 +199,15 @@ export const addGradePiece = async (id: string, input: AddGradePieceBody) =>
     await request(`${BASE}/orders/${id}/grade-pieces`, {
       method: 'POST',
       body: AddGradePieceRequest.parse(input),
+    })
+  )
+
+/** O item com a quantidade que a grade dá, mesmo preço (F464 do Aeris). */
+export const setGradeQuantity = async (id: string, input: SetGradeQuantityBody) =>
+  SetGradeQuantityResponse.parse(
+    await request(`${BASE}/orders/${id}/grade-quantity`, {
+      method: 'POST',
+      body: SetGradeQuantityRequest.parse(input),
     })
   )
 
@@ -520,10 +543,12 @@ export const submitPublicIntake = async (
 
 export const fetchIntakes = async (
   statuses: string | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Só os links feitos de dentro deste pedido (F465 do Aeris). */
+  orderId?: string
 ): Promise<IntakeSummaryType[]> =>
   IntakeListResponse.parse(
-    await request(`${BASE}/intakes${qs({ statuses })}`, { signal })
+    await request(`${BASE}/intakes${qs({ statuses, orderId })}`, { signal })
   ).intakes
 
 export const fetchIntake = async (
@@ -608,6 +633,18 @@ export const updateQuote = async (
   ).quote
 
 /** Some da lista, e o número não volta a ser usado. */
+/** O orçamento virou este pedido (F465 do Aeris). */
+export const linkQuoteOrder = async (
+  id: string,
+  input: LinkQuoteOrderBody
+): Promise<QuoteSummaryType> =>
+  QuoteResponse.parse(
+    await request(`${BASE}/quotes/${id}/order`, {
+      method: 'PUT',
+      body: LinkQuoteOrderRequest.parse(input),
+    })
+  ).quote
+
 export const archiveQuote = async (id: string): Promise<void> => {
   await request(`${BASE}/quotes/${id}`, { method: 'DELETE' })
 }
@@ -815,3 +852,50 @@ export const fetchClientEvents = async (
   signal?: AbortSignal
 ): Promise<ClientEventSummaryType[]> =>
   ClientEventListResponse.parse(await request(`${BASE}/client-events${qs(query)}`, { signal })).events
+
+// ---------------------------------------------------------------------------
+// O link de aprovação da arte (F466 do Aeris)
+// ---------------------------------------------------------------------------
+
+export const fetchArtApprovals = async (
+  orderId: string,
+  signal?: AbortSignal
+): Promise<ArtApprovalSummaryType[]> =>
+  ArtApprovalListResponse.parse(
+    await request(`${BASE}/orders/${orderId}/art-approvals`, { signal })
+  ).approvals
+
+export const createArtApproval = async (
+  orderId: string,
+  input: CreateArtApprovalBody
+): Promise<ArtApprovalSummaryType> =>
+  ArtApprovalResponse.parse(
+    await request(`${BASE}/orders/${orderId}/art-approvals`, {
+      method: 'POST',
+      body: CreateArtApprovalRequest.parse(input),
+    })
+  ).approval
+
+export const cancelArtApproval = async (id: string): Promise<ArtApprovalSummaryType> =>
+  ArtApprovalResponse.parse(
+    await request(`${BASE}/art-approvals/${id}/cancel`, { method: 'POST' })
+  ).approval
+
+export const fetchPublicArtApproval = async (
+  token: string,
+  signal?: AbortSignal
+): Promise<PublicArtApprovalResponseType> =>
+  PublicArtApprovalResponse.parse(
+    await request(`${BASE}/public/art-approvals/${token}`, { signal })
+  )
+
+export const answerArtApproval = async (
+  token: string,
+  input: AnswerArtApprovalBody
+): Promise<PublicArtApprovalResponseType> =>
+  PublicArtApprovalResponse.parse(
+    await request(`${BASE}/public/art-approvals/${token}`, {
+      method: 'POST',
+      body: AnswerArtApprovalRequest.parse(input),
+    })
+  )

@@ -138,6 +138,23 @@
     scrollbar-width: thin;
     scrollbar-color: #c9ccc0 transparent;
   }
+
+  /* A rolagem de lado do quadro (o sócio, 18/11: "não dá a opção de ir para o
+     lado"): uma barra que se vê, escura, sempre dentro da tela. */
+  .scroll-board {
+    scrollbar-width: auto;
+    scrollbar-color: #0a0a0a33 transparent;
+  }
+  .scroll-board::-webkit-scrollbar {
+    height: 12px;
+  }
+  .scroll-board::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: #0a0a0a33;
+  }
+  .scroll-board::-webkit-scrollbar-thumb:hover {
+    background: #0a0a0a66;
+  }
 }
 
 /* A linha dos nomes das colunas acompanha a rolagem da folha. */

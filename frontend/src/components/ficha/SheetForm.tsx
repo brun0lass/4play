@@ -73,7 +73,8 @@ const fromOrder = (order: Order): Draft => ({
   notes: order.notes ?? '',
   address: addressDraftOf(order.deliveryAddress),
   freight: decimalToInput(order.freight?.amount),
-  freightCharged: order.freight?.charged ?? false,
+  // A 4Play sempre soma o frete (o dono, 18/11): a caixa vem marcada.
+  freightCharged: order.freight?.charged ?? true,
 })
 
 /** O frete que vai para o Aeris: nulo sem valor (ou zero); `'invalido'` se não é um valor. */
@@ -98,7 +99,7 @@ const asSaved = (draft: Draft): Draft => {
     address: address === 'incompleto' ? draft.address : addressDraftOf(address),
     ...(freight === 'invalido'
       ? {}
-      : { freight: decimalToInput(freight?.amount), freightCharged: freight?.charged ?? false }),
+      : { freight: decimalToInput(freight?.amount), freightCharged: freight?.charged ?? true }),
   }
 }
 

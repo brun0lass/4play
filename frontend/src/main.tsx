@@ -34,6 +34,7 @@ import { FichaImpressaoPage, FichasLotePage } from '@/pages/FichaImpressao'
 import { FinanceiroPage } from '@/pages/Financeiro'
 import { LoginPage } from '@/pages/Login'
 import { LinkPedidoPage } from '@/pages/LinkPedido'
+import { AprovacaoArtePage } from '@/pages/AprovacaoArte'
 import { PainelPage } from '@/pages/Painel'
 import { PedidoPage } from '@/pages/Pedido'
 import { SetoresPage } from '@/pages/Setores'
@@ -96,6 +97,7 @@ const App = () => (
     <Route path="/login" element={<LoginPage />} />
     {/* O link do pedido (F232): o cliente abre sem login. */}
     <Route path="/pedido/:token" element={<LinkPedidoPage />} />
+    <Route path="/arte/:token" element={<AprovacaoArtePage />} />
     <Route
       path="/trocar-senha"
       element={

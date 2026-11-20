@@ -42,7 +42,7 @@ const startsWithName = (description: string, name: string): boolean => {
   )
 }
 
-const productOf = (
+export const productOf = (
   description: string,
   pieces: readonly Piece[],
 ): Piece | null =>
