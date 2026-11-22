@@ -1,2 +1,2 @@
-Copiado de aerisone/packages/contracts/src no commit a33fbf2c em 2026-11-13T08:03:40.079Z.
+Copiado de aerisone/packages/contracts/src no commit cab91d16 em 2026-11-22T02:46:07.860Z.
 NÃO edite à mão: rode `npm run sync:contracts`.

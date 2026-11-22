@@ -1,10 +1,10 @@
 import { clsx } from 'clsx'
-import { AlertTriangle, Eye, EyeOff, KanbanSquare, List, Plus, RefreshCw, Search, Sheet, SlidersHorizontal, User } from 'lucide-react'
-import { useDeferredValue, useMemo, useState } from 'react'
+import { AlertTriangle, Eye, EyeOff, KanbanSquare, List, PackageCheck, Plus, RefreshCw, Search, Sheet, SlidersHorizontal, User } from 'lucide-react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 
 import { OrderCard } from '@/components/OrderCard'
 import { useStageMover } from '@/components/StageMover'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 
 import { useNewOrder } from '@/components/NewOrderContext'
 import { Button, Empty, ErrorBox, Modal, PageHeader, Spinner } from '@/components/ui'
@@ -13,8 +13,9 @@ import { Planilha } from '@/pages/Planilha'
 import { int } from '@/lib/format'
 import { errorMessage } from '@/lib/http'
 import { useBoardPrefs } from '@/lib/board-prefs'
+import { rememberOrderList } from '@/lib/order-nav'
 import { useQueue, useViewer } from '@/lib/queries'
-import { STAGES, STAGE_META, partsOf, type Part, type Stage } from '@/lib/uniforms'
+import { DELIVERED_LIST, STAGES, STAGE_META, partsOf, type Part, type Stage } from '@/lib/uniforms'
 
 /**
  * O quadro da fábrica: uma coluna por etapa, o pedido anda arrastando.
@@ -48,6 +49,23 @@ const Board = () => {
     }
     return map
   }, [queue.data])
+
+  // As setas da ficha andam coluna por coluna, de cima para baixo, como o
+  // quadro mostra (o pedido dividido entra uma vez, na primeira leva).
+  useEffect(() => {
+    if (!queue.data) return
+    const seen = new Set<string>()
+    const ordered: Part['order'][] = []
+    for (const stage of STAGES) {
+      if (prefs.hidden.includes(stage)) continue
+      for (const part of columns.get(stage) ?? []) {
+        if (seen.has(part.order.id)) continue
+        seen.add(part.order.id)
+        ordered.push(part.order)
+      }
+    }
+    rememberOrderList(ordered)
+  }, [columns, prefs.hidden, queue.data])
 
   const openNewOrder = useNewOrder()
   const late = queue.data?.items.filter((order) => order.late).length ?? 0
@@ -187,6 +205,16 @@ const Board = () => {
                   >
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-ink text-lime"><Icon className="h-3.5 w-3.5" /></span>
                     <span className="text-xs font-extrabold tracking-wide uppercase [writing-mode:vertical-rl]">{meta.label}</span>
+                    {stage === 'pronto' && (
+                      <Link
+                        to={DELIVERED_LIST}
+                        title="Ver os que já saíram"
+                        aria-label="Ver os que já saíram"
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition hover:bg-white hover:text-ink"
+                      >
+                        <PackageCheck className="h-4 w-4" />
+                      </Link>
+                    )}
                   </section>
                 )
               }
@@ -242,6 +270,15 @@ const Board = () => {
                       <p className="px-2 py-6 text-center text-xs font-semibold text-muted">Nada aqui</p>
                     )}
                   </div>
+                  {stage === 'pronto' && (
+                    // Quem sai da fábrica some do quadro; a lista dos entregues guarda (F462).
+                    <Link
+                      to={DELIVERED_LIST}
+                      className="mx-2 mt-2 inline-flex items-center gap-1 self-start text-xs font-bold text-muted underline-offset-2 hover:text-ink hover:underline"
+                    >
+                      <PackageCheck className="h-3.5 w-3.5" /> Ver os que já saíram
+                    </Link>
+                  )}
                 </section>
               )
             })}

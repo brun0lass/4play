@@ -15,7 +15,7 @@ const printersOf = (order: Order): string[] => [
 
 const statusOf = (order: Order) =>
   order.status === 'fulfilled'
-    ? { label: 'Entregue', tone: 'success' as const }
+    ? { label: order.closedAt ? `Entregue ${day(order.closedAt)}` : 'Entregue', tone: 'success' as const }
     : order.batches.length > 0
       ? { label: `Em produção · ${String(order.batches.length + 1)} levas`, tone: 'warning' as const }
       : { label: STAGE_META[order.stage].label, tone: 'warning' as const }

@@ -83,6 +83,8 @@ import {
   ReplacePersonalizationRequest,
   ReplacePrintersRequest,
   SaveArtRequest,
+  SaveOrderMarksRequest,
+  OrderMarksResponse,
   AssignDesignerRequest,
   AssignDesignerResponse,
   SaveArtResponse,
@@ -107,6 +109,8 @@ import {
   type ReplaceGradeBody,
   type ReplacePersonalizationBody,
   type SaveArtBody,
+  type SaveOrderMarksBody,
+  type OrderMarksResponseType,
   type SaveArtResponseType,
   type UniformMemberSummaryType,
   type UniformPrinterSummaryType,
@@ -625,6 +629,21 @@ export const saveArt = async (
     await request(`${BASE}/orders/${id}/art`, {
       method: 'PUT',
       body: SaveArtRequest.parse(input),
+    })
+  )
+
+/**
+ * Um clique numa marca da Planilha — PDF de impressão, mockup ou evento
+ * (F463 do Aeris). Só muda a que vier; sem versão.
+ */
+export const saveOrderMarks = async (
+  id: string,
+  input: SaveOrderMarksBody
+): Promise<OrderMarksResponseType> =>
+  OrderMarksResponse.parse(
+    await request(`${BASE}/orders/${id}/marks`, {
+      method: 'PUT',
+      body: SaveOrderMarksRequest.parse(input),
     })
   )
 

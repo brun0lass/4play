@@ -28,6 +28,8 @@ export const FIELD_PRICE_UNIT_VALUES = ['un', 'm', 'kg'] as const
 export const FIELD_QUOTE_STATUS_VALUES = ['aberto', 'aprovado', 'recusado', 'cancelado'] as const
 export const FIELD_APPROVAL_CHANNEL_VALUES = ['balcao', 'link', 'whatsapp'] as const
 export const FIELD_VISIT_KIND_VALUES = ['instalacao', 'preventiva', 'corretiva', 'carga_gas', 'desinstalacao', 'visita_tecnica', 'pmoc'] as const
+/** O que o QR da etiqueta mostra (F448): o padrão é o Simples, sem relatório nem cliente. */
+export const FIELD_LABEL_QR_MODE_VALUES = ['simples', 'ver_mais'] as const
 export const FIELD_VISIT_STAGE_VALUES = ['agendada', 'a_caminho', 'em_atendimento', 'concluida', 'cancelada', 'nao_compareceu'] as const
 export const FIELD_MEASUREMENT_KIND_VALUES = [
   't_insuflamento',
@@ -61,6 +63,96 @@ export const FieldTeamList = z.object({
 
 export const SetFieldFunctionsRequest = z.object({
   functions: z.array(z.enum(FIELD_MEMBER_FUNCTION_VALUES)).max(FIELD_MEMBER_FUNCTION_VALUES.length),
+})
+
+// ---------------------------------------------------------------------------
+// Minha empresa (F443): o nome e o contato que o cliente vê
+// ---------------------------------------------------------------------------
+
+/** A empresa principal da conta como o Foca no App mostra e edita. */
+export const FieldCompany = z.object({
+  legalName: z.string(),
+  /** O nome que o cliente vê (orçamento, etiqueta, acompanhamento, preventivas). */
+  tradeName: z.string().nullable(),
+  /** 14 caracteres, sem pontuação (o alfanumérico de 2026 cabe). */
+  cnpj: z.string().nullable(),
+  /** Só dígitos, com DDD. */
+  phone: z.string().nullable(),
+  street: z.string().nullable(),
+  streetNumber: z.string().nullable(),
+  district: z.string().nullable(),
+  city: z.string().nullable(),
+  state: z.string().nullable(),
+  /** 8 dígitos. */
+  cep: z.string().nullable(),
+  /** O que o QR da etiqueta mostra a quem aponta a câmera (F448). */
+  labelQrMode: z.enum(FIELD_LABEL_QR_MODE_VALUES),
+})
+
+const companyText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((value) => (value === '' ? null : value))
+    .nullable()
+
+/** Só o que muda. Vazio apaga (menos a razão social e o CNPJ, que a empresa sempre tem). */
+export const UpdateFieldCompanyRequest = z
+  .object({
+    legalName: z.string().trim().min(1, 'A razão social não pode ficar vazia.').max(200),
+    tradeName: companyText(120),
+    cnpj: z.string().trim().max(20),
+    phone: z
+      .string()
+      .transform((value) => value.replace(/\D/gu, ''))
+      .pipe(z.string().regex(/^([0-9]{10,13})?$/u, 'Telefone com DDD.'))
+      .transform((value) => (value === '' ? null : value))
+      .nullable(),
+    street: companyText(120),
+    streetNumber: companyText(20),
+    district: companyText(80),
+    city: companyText(80),
+    state: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .pipe(z.string().regex(/^([A-Z]{2})?$/u, 'A UF tem duas letras.'))
+      .transform((value) => (value === '' ? null : value))
+      .nullable(),
+    cep: z
+      .string()
+      .transform((value) => value.replace(/\D/gu, ''))
+      .pipe(z.string().regex(/^([0-9]{8})?$/u, 'O CEP tem 8 dígitos.'))
+      .transform((value) => (value === '' ? null : value))
+      .nullable(),
+    labelQrMode: z.enum(FIELD_LABEL_QR_MODE_VALUES),
+  })
+  .partial()
+
+// ---------------------------------------------------------------------------
+// O "Comece por aqui" (F444): cada passo só se risca pelo que existe de verdade
+// ---------------------------------------------------------------------------
+
+export const FieldGettingStarted = z.object({
+  /** Nome fantasia e WhatsApp da empresa preenchidos. */
+  company: z.boolean(),
+  /** A tabela de preços tem ao menos um item ligado. */
+  prices: z.boolean(),
+  /** O cliente do local mais novo (o passo do aparelho leva pra ficha dele), ou nulo. */
+  customerId: z.string().nullable(),
+  /** O equipamento ativo mais novo: há cliente com aparelho, e é a etiqueta que o passo abre. */
+  equipmentId: z.string().nullable(),
+  /** Um orçamento já foi aprovado ou recusado: o cliente recebeu. */
+  quoteDecided: z.boolean(),
+  /** O orçamento esperando resposta mais novo, pro passo de mandar o link. */
+  openQuoteId: z.string().nullable(),
+  /** Uma visita concluída (com relatório). */
+  visitDone: z.boolean(),
+  /** A visita aberta mais próxima (agendada, a caminho ou em atendimento). */
+  openVisitId: z.string().nullable(),
+  /** Uma preventiva nascida de visita concluída. */
+  followupFromVisit: z.boolean(),
 })
 
 // ---------------------------------------------------------------------------
@@ -165,6 +257,8 @@ export const FieldEquipment = z.object({
   installedOn: z.string().nullable(),
   makerWarrantyUntil: z.string().nullable(),
   installWarrantyUntil: z.string().nullable(),
+  /** A última limpeza/serviço antes do app (F443): agenda a preventiva como se a visita fosse nesse dia. */
+  lastCleanedOn: z.string().nullable(),
   hasNameplatePhoto: z.boolean(),
   notes: z.string().nullable(),
   publicToken: z.string(),
@@ -206,6 +300,7 @@ const equipmentFields = {
   installedOn: isoDate.nullable(),
   makerWarrantyUntil: isoDate.nullable(),
   installWarrantyUntil: isoDate.nullable(),
+  lastCleanedOn: isoDate.nullable(),
   notes: optionalText(2000),
 }
 
@@ -226,6 +321,8 @@ export const CreateFieldEquipmentRequest = z.object({
   installedOn: equipmentFields.installedOn.optional(),
   makerWarrantyUntil: equipmentFields.makerWarrantyUntil.optional(),
   installWarrantyUntil: equipmentFields.installWarrantyUntil.optional(),
+  /** "Última limpeza em" (F443): não pode ser no futuro; nulo tira os contatos que ela gerou. */
+  lastCleanedOn: equipmentFields.lastCleanedOn.optional(),
   notes: equipmentFields.notes.optional(),
 })
 
@@ -243,13 +340,26 @@ export const FieldPublicEquipment = z.object({
   label: z.string(),
   kind: z.enum(FIELD_EQUIPMENT_KIND_VALUES),
   room: z.string().nullable(),
-  siteName: z.string(),
+  /** O nome do local (texto livre, muitas vezes o do cliente): só no Ver mais (F448). */
+  siteName: z.string().nullable(),
   brand: z.string().nullable(),
   model: z.string().nullable(),
   capacityBtu: z.number().int().nullable(),
   refrigerant: z.enum(FIELD_REFRIGERANT_VALUES).nullable(),
   installedOn: z.string().nullable(),
   installWarrantyUntil: z.string().nullable(),
+  /** O que a empresa escolheu mostrar (F448). O servidor já manda só o que o modo deixa. */
+  qrMode: z.enum(FIELD_LABEL_QR_MODE_VALUES),
+  /** A última limpeza (a visita concluída ou a data informada no cadastro), AAAA-MM-DD. */
+  lastCleanedOn: z.string().nullable(),
+  /** A próxima limpeza prevista (o contato de preventiva que espera), AAAA-MM-DD. */
+  nextCleaningOn: z.string().nullable(),
+  /** O aparelho está num PMOC em vigor: a manutenção é todo mês. */
+  inPmoc: z.boolean(),
+  /** O link do último relatório (o token da visita concluída), só no Ver mais e quando há relatório. */
+  lastReportToken: z.string().nullable(),
+  /** As visitas concluídas mais novas, só o dia e o tipo: só no Ver mais (vazio no Simples). */
+  history: z.array(z.object({ on: z.string(), kind: z.enum(FIELD_VISIT_KIND_VALUES) })),
 })
 
 // ---------------------------------------------------------------------------
@@ -429,6 +539,8 @@ export const FieldPublicQuote = z.object({
   number: z.number().int(),
   title: z.string(),
   customerFirstName: z.string(),
+  /** O cliente é empresa (pelo cadastro): o link diz "Oi!", nunca "Oi, Clínica!" (F447). Só o booleano, nada do cadastro. */
+  customerIsCompany: z.boolean(),
   siteName: z.string().nullable(),
   status: z.enum(FIELD_QUOTE_STATUS_VALUES),
   current: FieldQuoteVersion.omit({ createdAt: true }).extend({
@@ -554,6 +666,8 @@ export const FieldPublicVisit = z.object({
   siteName: z.string(),
   technicianFirstName: z.string().nullable(),
   customerFirstName: z.string(),
+  /** O cliente é empresa (pelo cadastro), como no orçamento (F447). */
+  customerIsCompany: z.boolean(),
   equipmentCount: z.number().int(),
 })
 
@@ -702,14 +816,21 @@ export const FieldFollowupQuery = z.object({
   view: z.enum(['hoje', 'proximos', 'feitos']).default('hoje'),
   /** Os contatos de um equipamento (a ficha). */
   equipmentId: z.uuid().optional(),
+  /** Os contatos de um cliente, feitos e por fazer (o histórico da ficha do cliente, auditoria 15/11 item 8). */
+  partyId: z.uuid().optional(),
 })
 
-/** Um contato como o cliente recebe: os equipamentos da mesma visita e modelo numa mensagem só. */
+/**
+ * Um contato como o cliente recebe: os equipamentos da mesma visita e modelo
+ * numa mensagem só. Sem visita (`visitId` nulo, F443) o contato nasceu da
+ * última limpeza informada no equipamento, e junta os equipamentos do cliente
+ * com a mesma data; aí não há relatório pro `{link}`.
+ */
 export const FieldFollowupItem = z.object({
   id: z.string(),
-  visitId: z.string(),
-  visitNumber: z.number().int(),
-  visitToken: z.string(),
+  visitId: z.string().nullable(),
+  visitNumber: z.number().int().nullable(),
+  visitToken: z.string().nullable(),
   partyId: z.string(),
   siteId: z.string(),
   ruleKey: z.string(),
@@ -895,6 +1016,7 @@ export const PmocContractResponse = z.object({ contract: PmocContract })
 export const PmocContractSummary = z.object({
   id: z.string(),
   number: z.number().int(),
+  partyId: z.string(),
   customerName: z.string(),
   siteName: z.string(),
   status: z.enum(PMOC_CONTRACT_STATUS_VALUES),
@@ -904,7 +1026,7 @@ export const PmocContractSummary = z.object({
   equipmentCount: z.number().int(),
   artValidUntil: z.string().nullable(),
   /** A visita do mês corrente, quando já gerada. */
-  currentMonth: z.object({ visitId: z.string(), visitStage: z.enum(FIELD_VISIT_STAGE_VALUES) }).nullable(),
+  currentMonth: z.object({ visitId: z.string(), visitStage: z.enum(FIELD_VISIT_STAGE_VALUES), scheduledAt: z.string() }).nullable(),
 })
 
 export const PmocContractList = z.object({
@@ -912,6 +1034,9 @@ export const PmocContractList = z.object({
   /** Os avisos do painel: ART/TRT vencendo (30 dias), laudo do ar vencido e mês sem visita gerada. */
   alerts: z.array(z.object({ contractId: z.string(), number: z.number().int(), customerName: z.string(), kind: z.enum(['art', 'ar', 'mes']), message: z.string() })),
 })
+
+/** Os contratos de um cliente (o histórico da ficha do cliente). */
+export const PmocContractListQuery = z.object({ partyId: z.uuid().optional() })
 
 export const PmocDefaults = z.object({ plan: z.array(PmocPlanItem) })
 
@@ -952,6 +1077,14 @@ export const AcceptPmocRequest = z.object({ kind: z.enum(['plano', 'mes']), mont
 
 export const GeneratePmocMonthRequest = z.object({ month: yearMonth })
 export const GeneratePmocMonthResponse = z.object({ visitId: z.string(), salesDocumentId: z.string().nullable(), created: z.boolean(), items: z.array(z.string()) })
+
+/**
+ * A visita do mês que nasceu sozinha (auditoria 15/11 item 10): os contratos em
+ * vigor sem a visita do mês corrente (ou do próximo, a uma semana do dia) ganham a visita.
+ */
+export const PmocCatchUpResponse = z.object({
+  created: z.array(z.object({ contractId: z.string(), number: z.number().int(), month: z.string(), visitId: z.string(), scheduledAt: z.string() })),
+})
 
 export const CreatePmocAirReportRequest = z.object({
   sampledOn: isoDate,

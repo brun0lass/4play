@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { AlertTriangle, ArrowLeft, ArrowRight, Grid3x3, Headset, History, Layers, Palette, Printer, Repeat2, Save } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, FileSpreadsheet, Grid3x3, Headset, History, Layers, Palette, Printer, Repeat2, Save } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
@@ -24,10 +24,13 @@ import { useToast } from '@/components/Toast'
 import { Badge, Button, ErrorBox, Modal, Spinner } from '@/components/ui'
 import { day, int, money } from '@/lib/format'
 import { useAccess } from '@/lib/access'
+import { downloadGradeXlsx } from '@/lib/grade-export'
 import { errorMessage } from '@/lib/http'
+import { useOrderNeighbors, type OrderStep } from '@/lib/order-nav'
 import { keys, useOrder, useViewer } from '@/lib/queries'
 import {
   ART_STATUS_META,
+  DELIVERED_LIST,
   STAGES,
   STAGE_META,
   canWork,
@@ -42,7 +45,16 @@ import {
   totalWithFreight,
 } from '@/lib/uniforms'
 
+/**
+ * Uma ficha por pedido: trocar de pedido (as setas, o "Repetir pedido")
+ * monta a página de novo, sem levar rascunho, aba ou estado do anterior.
+ */
 export const PedidoPage = () => {
+  const { id = '' } = useParams()
+  return <Pedido key={id} />
+}
+
+const Pedido = () => {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -85,6 +97,13 @@ export const PedidoPage = () => {
     void navigate(to)
   }
 
+  // O próximo pedido abre na mesma aba (o designer passa de grade em grade).
+  const neighbors = useOrderNeighbors(id)
+  const goTo = (step: OrderStep) => {
+    const aba = params.get('aba')
+    leave(`/pedidos/${step.id}${aba ? `?aba=${aba}` : ''}`)
+  }
+
   const repeat = useMutation({
     mutationFn: () => repeatOrder(id, { id: crypto.randomUUID() }),
     onSuccess: (created) => {
@@ -119,9 +138,42 @@ export const PedidoPage = () => {
   return (
     <FichaContext.Provider value={{ report: registry.report }}>
     <div className={registry.dirty.length > 0 ? 'pb-24' : undefined}>
-      <button type="button" onClick={() => leave('/producao')} className="mb-4 inline-flex items-center gap-1 text-sm font-bold text-muted hover:text-ink">
-        <ArrowLeft className="h-4 w-4" /> Voltar para os pedidos
-      </button>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          // O pedido que já saiu volta para a lista dos entregues (F462).
+          onClick={() => leave(order.status === 'fulfilled' ? DELIVERED_LIST : '/producao')}
+          className="inline-flex items-center gap-1 text-sm font-bold text-muted hover:text-ink"
+        >
+          <ArrowLeft className="h-4 w-4" /> Voltar para os pedidos
+        </button>
+        {/* Anterior e próximo na lista de onde veio (o sócio, 17/11). */}
+        {neighbors && neighbors.total > 1 && (
+          <nav aria-label="Outros pedidos da lista" className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              disabled={!neighbors.previous}
+              onClick={() => neighbors.previous && goTo(neighbors.previous)}
+              title={neighbors.previous ? `Pedido anterior: ${neighbors.previous.ref}` : 'Este é o primeiro da lista'}
+              className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold transition hover:border-ink disabled:cursor-default disabled:opacity-40 disabled:hover:border-line"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden /> {neighbors.previous?.ref ?? 'Anterior'}
+            </button>
+            <span className="px-1 text-xs font-semibold text-muted">
+              {neighbors.position} de {neighbors.total}
+            </span>
+            <button
+              type="button"
+              disabled={!neighbors.next}
+              onClick={() => neighbors.next && goTo(neighbors.next)}
+              title={neighbors.next ? `Próximo pedido: ${neighbors.next.ref}` : 'Este é o último da lista'}
+              className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold transition hover:border-ink disabled:cursor-default disabled:opacity-40 disabled:hover:border-line"
+            >
+              {neighbors.next?.ref ?? 'Próximo'} <ChevronRight className="h-4 w-4" aria-hidden />
+            </button>
+          </nav>
+        )}
+      </div>
 
       {/* Cabeçalho */}
       <div className="brush-bg mb-6 overflow-hidden rounded-3xl p-6 text-white sm:p-8">
@@ -130,7 +182,9 @@ export const PedidoPage = () => {
             <div className="flex flex-wrap items-center gap-2">
               <span className="display text-5xl text-lime">{orderRef(order)}</span>
               {order.status === 'draft' && <Badge tone="warning">Rascunho</Badge>}
-              {order.status === 'fulfilled' && <Badge tone="success">Entregue</Badge>}
+              {order.status === 'fulfilled' && (
+                <Badge tone="success">{order.closedAt ? `Entregue ${day(order.closedAt)}` : 'Entregue'}</Badge>
+              )}
               {order.status === 'cancelled' && <Badge tone="danger">Cancelado</Badge>}
             </div>
             <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">{order.customerName}</h1>
@@ -231,6 +285,17 @@ export const PedidoPage = () => {
           >
             <Printer className="h-4 w-4" /> Imprimir ficha
           </Link>
+          {/* O designer marca no Excel o que já fez (o sócio, 18/11). */}
+          {(grade.length > 0 || personalization.length > 0) && (
+            <button
+              type="button"
+              onClick={() => downloadGradeXlsx(order, grade, personalization)}
+              title="A grade e os nomes gravados nesta ficha, numa planilha com a coluna FEITO para marcar"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-4 py-2 text-xs font-bold text-white/80 hover:border-white/50 hover:text-white"
+            >
+              <FileSpreadsheet className="h-4 w-4" /> Grade em Excel
+            </button>
+          )}
           </div>
           {open && next && restVisible && (
             <Button

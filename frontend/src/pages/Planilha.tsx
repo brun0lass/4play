@@ -1,21 +1,33 @@
+import type { ProductionQueueResponseType } from '@/contracts/aeris/uniforms.ts'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { Columns3, FileStack, Printer, Search } from 'lucide-react'
-import { useDeferredValue, useMemo, useState, type ReactNode } from 'react'
+import { Check, Columns3, FileStack, Printer, Search } from 'lucide-react'
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useNavigate } from 'react-router'
 
+import { saveOrderMarks } from '@/api/uniforms'
 import { useStageMover } from '@/components/StageMover'
 import { Button, ErrorBox, Modal, Spinner } from '@/components/ui'
 import { useAccess } from '@/lib/access'
 import { money } from '@/lib/format'
 import { linesText } from '@/lib/order-lines'
-import { useQueue } from '@/lib/queries'
+import { eventsFirst, rememberOrderList } from '@/lib/order-nav'
+import { keys, useQueue, useViewer } from '@/lib/queries'
 import {
   STAGES,
   STAGE_META,
+  canWork,
   logisticsText,
   orderCity,
   type Order,
   type Stage,
+  type UniformFunction,
   totalWithFreight,
   fabricLabel,
 } from '@/lib/uniforms'
@@ -336,6 +348,137 @@ const COLUMNS: Col[] = [
   },
 ]
 
+/**
+ * As marcas do sócio (F463 do Aeris), antes do número do pedido: "só um
+ * quadradinho" para o PDF de impressão, o mockup e o evento. O evento sobe
+ * na tabela.
+ */
+type MarkKey = 'printPdf' | 'mockup' | 'event'
+
+const MARKS: {
+  key: MarkKey
+  label: ReactNode
+  what: string
+  /** Quem marca, pela regra do Aeris (quem gerencia marca todas). */
+  fn: UniformFunction
+  refusal: string
+}[] = [
+  {
+    key: 'printPdf',
+    label: 'PDF',
+    what: 'PDF de impressão pronto',
+    fn: 'arte',
+    refusal: 'Só quem faz a arte (ou gerencia) marca o PDF.',
+  },
+  {
+    key: 'mockup',
+    label: (
+      <>
+        MOCK
+        <br />
+        UP
+      </>
+    ),
+    what: 'Mockup pronto',
+    fn: 'arte',
+    refusal: 'Só quem faz a arte (ou gerencia) marca o mockup.',
+  },
+  {
+    key: 'event',
+    label: (
+      <>
+        EVEN
+        <br />
+        TO
+      </>
+    ),
+    what: 'Pedido de evento: fica no topo da Planilha',
+    fn: 'atendimento',
+    refusal: 'Só quem atende (ou gerencia) marca o evento.',
+  },
+]
+
+/**
+ * O clique grava na hora e a linha já mostra a marca (e o evento já sobe);
+ * se o Aeris recusar, volta como estava e diz por quê.
+ */
+const useMarkToggle = () => {
+  const queryClient = useQueryClient()
+  const [error, setError] = useState<string | null>(null)
+  const mutation = useMutation({
+    mutationFn: (input: { id: string; key: MarkKey; value: boolean }) =>
+      saveOrderMarks(input.id, { [input.key]: input.value }),
+    onMutate: async ({ id, key, value }) => {
+      setError(null)
+      await queryClient.cancelQueries({ queryKey: keys.queueAll })
+      const before = queryClient.getQueriesData<ProductionQueueResponseType>({
+        queryKey: keys.queueAll,
+      })
+      queryClient.setQueriesData<ProductionQueueResponseType>(
+        { queryKey: keys.queueAll },
+        (page) =>
+          page && {
+            ...page,
+            items: page.items.map((order) =>
+              order.id === id ? { ...order, [key]: value } : order
+            ),
+          }
+      )
+      return { before }
+    },
+    onError: (failure, _input, context) => {
+      for (const [key, data] of context?.before ?? [])
+        queryClient.setQueryData(key, data)
+      setError(errorMessage(failure))
+    },
+    onSettled: (_data, _failure, { id }) => {
+      void queryClient.invalidateQueries({ queryKey: keys.queueAll })
+      void queryClient.invalidateQueries({ queryKey: keys.order(id) })
+    },
+  })
+  return {
+    toggle: (order: Order, key: MarkKey) =>
+      mutation.mutate({ id: order.id, key, value: !order[key] }),
+    error,
+    clearError: () => setError(null),
+  }
+}
+
+const MarkBox = ({
+  on,
+  label,
+  disabledReason,
+  onToggle,
+}: {
+  on: boolean
+  label: string
+  disabledReason: string | null
+  onToggle: () => void
+}) => (
+  <button
+    type="button"
+    role="checkbox"
+    aria-checked={on}
+    aria-label={label}
+    title={disabledReason ?? label}
+    disabled={disabledReason !== null}
+    onClick={onToggle}
+    className={clsx(
+      'inline-flex h-5 w-5 items-center justify-center rounded border-2 align-middle transition print:h-4 print:w-4',
+      on
+        ? 'border-emerald-600 bg-emerald-600 text-white'
+        : 'border-ink/30 bg-white',
+      disabledReason === null
+        ? on
+          ? 'cursor-pointer hover:bg-emerald-700'
+          : 'cursor-pointer hover:border-ink'
+        : 'cursor-default opacity-60'
+    )}
+  >
+    {on && <Check className="h-3.5 w-3.5" strokeWidth={3.5} aria-hidden />}
+  </button>
+)
+
 const PRINT_KEY = '4play.planilha.impressao'
 const readPrint = (): string[] => {
   try {
@@ -389,6 +532,8 @@ export const Planilha = () => {
   // Os pedidos marcados para imprimir as fichas de uma vez.
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const mover = useStageMover()
+  const marks = useMarkToggle()
+  const viewer = useViewer().data
   const { seeMoney } = useAccess()
   const columns = COLUMNS.filter((c) => seeMoney || !c.money)
   const range = months.find((m) => m.value === month)
@@ -402,8 +547,15 @@ export const Planilha = () => {
     dispatchTo: range?.to,
   })
   // Os itens vêm na própria fila (F220): uma chamada só, e sem preço para
-  // quem não vê dinheiro.
-  const items = queue.data?.items ?? []
+  // quem não vê dinheiro. O evento em cima (o sócio, 19/11).
+  const items = useMemo(
+    () => eventsFirst(queue.data?.items ?? []),
+    [queue.data]
+  )
+  // As setas da ficha andam nesta ordem (o sócio, 17/11).
+  useEffect(() => {
+    if (queue.data) rememberOrderList(items)
+  }, [items, queue.data])
   // Só conta o que está na lista: trocar o filtro não imprime pedido escondido.
   const pickedIds = items.filter((o) => picked.has(o.id)).map((o) => o.id)
   const allPicked = items.length > 0 && pickedIds.length === items.length
@@ -499,6 +651,16 @@ export const Planilha = () => {
             {mover.lastError}
           </span>
         )}
+        {marks.error && (
+          <button
+            type="button"
+            onClick={marks.clearError}
+            className="text-left text-xs font-bold text-red-600"
+            title="Fechar"
+          >
+            Não marcou: {marks.error}
+          </button>
+        )}
       </div>
 
       {queue.isPending && <Spinner />}
@@ -546,6 +708,18 @@ export const Planilha = () => {
                       }
                     />
                   </th>
+                  {MARKS.map((m) => (
+                    <th
+                      key={m.key}
+                      title={m.what}
+                      className={clsx(
+                        'w-10 border border-line bg-emerald-50 px-1 py-1.5 text-center align-middle text-[9px] leading-tight print:bg-transparent',
+                        hidePrint(m.key)
+                      )}
+                    >
+                      {m.label}
+                    </th>
+                  ))}
                   {columns.map((c) => (
                     <th
                       key={c.key}
@@ -574,6 +748,7 @@ export const Planilha = () => {
                     onClick={() => void navigate(`/pedidos/${o.id}`)}
                     className={clsx(
                       'cursor-pointer hover:bg-lime-50 print:break-inside-avoid',
+                      o.event && 'bg-amber-50/70',
                       o.late && 'bg-red-50/50',
                       picked.has(o.id) && 'bg-lime-50'
                     )}
@@ -590,6 +765,25 @@ export const Planilha = () => {
                         onChange={() => togglePick(o.id)}
                       />
                     </td>
+                    {MARKS.map((m) => (
+                      <td
+                        key={m.key}
+                        className={clsx(
+                          'border border-line px-1 text-center align-middle',
+                          hidePrint(m.key)
+                        )}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <MarkBox
+                          on={o[m.key]}
+                          label={`${m.what}, pedido ${String(o.number ?? '')}`}
+                          disabledReason={
+                            canWork(viewer, m.fn) ? null : m.refusal
+                          }
+                          onToggle={() => marks.toggle(o, m.key)}
+                        />
+                      </td>
+                    ))}
                     {columns.map((c) => (
                       <td
                         key={c.key}
@@ -646,7 +840,7 @@ export const Planilha = () => {
                 {items.length === 0 && (
                   <tr>
                     <td
-                      colSpan={columns.length + 2}
+                      colSpan={columns.length + MARKS.length + 2}
                       className="p-8 text-center text-sm text-muted"
                     >
                       Nenhum pedido neste filtro.
@@ -677,6 +871,7 @@ export const Planilha = () => {
         </p>
         <div className="grid grid-cols-2 gap-1.5">
           {[
+            ...MARKS.map((m) => ({ key: m.key, label: m.label })),
             ...columns.map((c) => ({ key: c.key, label: c.label })),
             { key: 'status', label: 'STATUS' },
           ].map((c) => (

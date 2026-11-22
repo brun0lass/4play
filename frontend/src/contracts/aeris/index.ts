@@ -300,6 +300,8 @@ export {
   MatchContactRequest,
   MessageDirectionSchema,
   MessageKindSchema,
+  MessageMetaSchema,
+  type MessageMetaType,
   MessageListResponse,
   MessageOriginSchema,
   MessageStatusSchema,
@@ -315,6 +317,7 @@ export {
   QueueSummarySchema,
   QueueUpdate,
   SendMessageRequest,
+  ReactToMessageRequest,
   SendTemplateMessageRequest,
   ServiceKeySchema,
   SetupProgressResponse,
@@ -365,6 +368,7 @@ export {
   type QueueMemberCreateBody,
   type QueueUpdateBody,
   type SendMessageBody,
+  type ReactToMessageBody,
   type SendTemplateMessageBody,
   type TemplateCreateBody,
   type TemplateVariablesUpdateBody,
@@ -1318,6 +1322,8 @@ export {
   SetClientLinkRequest,
   ReplacePrintersRequest,
   SaveArtRequest,
+  SaveOrderMarksRequest,
+  OrderMarksResponse,
   SaveArtResponse,
   UNIFORM_ART_STATUS_VALUES,
   UNIFORM_EVENT_KIND_VALUES,
@@ -1358,6 +1364,8 @@ export {
   type SetClientLinkBody,
   type ReplacePrintersBody,
   type SaveArtBody,
+  type SaveOrderMarksBody,
+  type OrderMarksResponseType,
   type SaveArtResponseType,
   type UniformMemberSummaryType,
   type UniformViewerResponseType,
@@ -1573,4 +1581,6 @@ export * from './field.ts'
 export * from './timeclock.ts'
 export * from './fiscal.ts'
 export * from './broadcast.ts'
+export * from './max.ts'
+export * from './max-staff.ts'
 export * from './portfolio.ts'

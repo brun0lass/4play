@@ -95,6 +95,21 @@ export const StorefrontProduct = z.object({
    */
   emEstoque: z.boolean(),
   imagemUrl: z.string().nullable(),
+  /**
+   * As cores do produto (dono, 18/11: "as variações de cores não estão indo
+   * na loja"), a padrão primeiro. `codigo` é o da cor, o que o pedido manda
+   * para sair a cor certa. Vazio no produto de uma cor só. Diz só se tem, não
+   * quanto — como `emEstoque`.
+   */
+  cores: z
+    .array(
+      z.object({
+        codigo: z.string(),
+        nome: z.string(),
+        emEstoque: z.boolean(),
+      })
+    )
+    .default([]),
 })
 
 export type StorefrontProduct = z.infer<typeof StorefrontProduct>

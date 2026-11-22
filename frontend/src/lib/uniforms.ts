@@ -187,7 +187,7 @@ export const STAGE_META: Record<Stage, StageMeta> = {
   pronto: {
     label: 'Pronto',
     icon: PackageCheck,
-    what: 'Pronto para despachar ou retirar. Sai da fila quando sair da fábrica.',
+    what: 'Pronto para despachar ou retirar. Quando sai da fábrica, vai para Lista → Entregues.',
     dot: 'bg-lime-600',
   },
 }
@@ -266,6 +266,12 @@ export const logisticsText = (list: readonly Logistics[]): string =>
 /** O número do pedido como a fábrica fala: "#1234", ou "Rascunho". */
 export const orderRef = (order: Pick<Order, 'number'>): string =>
   order.number === null ? 'Rascunho' : `#${String(order.number)}`
+
+/**
+ * A lista dos pedidos que já saíram (F462): a coluna "Pronto" do quadro e a
+ * ficha do pedido entregue apontam para cá.
+ */
+export const DELIVERED_LIST = '/producao?vista=lista&mostrar=entregues'
 
 /** Etapas antes da fábrica: sair delas para a fábrica pede a arte aprovada (F228). */
 export const PRE_FACTORY: readonly Stage[] = ['atendimento', 'arte']

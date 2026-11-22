@@ -32,12 +32,25 @@ import {
 export const DispatchChip = ({
   order,
 }: {
-  order: Pick<Order, 'dispatchDate' | 'late'>
+  order: Pick<Order, 'dispatchDate' | 'late'> & {
+    /** Já saiu da fábrica (F462): a data vira só a prevista, sem "Sai em". */
+    closedAt?: string | null
+  }
 }) => {
   if (!order.dispatchDate)
     return (
       <span className="text-[11px] font-semibold text-muted">
         Sem data de despacho
+      </span>
+    )
+  if (order.closedAt)
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-extrabold whitespace-nowrap text-zinc-700"
+        title={`Despacho previsto ${day(order.dispatchDate)}`}
+      >
+        <CalendarClock className="h-3 w-3" aria-hidden />
+        Previsto {day(order.dispatchDate)}
       </span>
     )
   const left = daysUntil(order.dispatchDate)

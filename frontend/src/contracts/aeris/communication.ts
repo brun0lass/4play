@@ -372,6 +372,11 @@ export const ConversationSummarySchema = z.object({
    * colar uma no lugar da outra.
    */
   tags: z.array(TagRefSchema).default([]),
+  /**
+   * O MAX atende esta conversa (dono, 19/11: o selo na lista). `live` é o
+   * MAX respondendo; `shadow` só compara. `null` é da vendedora.
+   */
+  maxMode: z.enum(['live', 'shadow']).nullable().default(null),
   state: ConversationStateSchema,
   assigneeEmployeeId: z.string().nullable(),
   /** `null` até alguém atribuir a conversa a uma fila (F047). */
@@ -440,6 +445,89 @@ export const MessageMediaSchema = z.object({
 
 export type MessageMedia = z.infer<typeof MessageMediaSchema>
 
+/**
+ * O que a mensagem tem além do corpo e do arquivo (F456) — ver
+ * `@aeris/communication#MessageMeta`.
+ *
+ * TOLERANTE de propósito: cada campo cai para `undefined` se vier num formato
+ * que este cliente não conhece, e o `meta` inteiro cai para `null`. Um campo
+ * novo no servidor nunca pode fazer a conversa parar de abrir num app antigo.
+ */
+const loose = <T extends z.ZodType>(schema: T) =>
+  schema.optional().catch(undefined)
+
+export const MessageMetaSchema = z.object({
+  choice: loose(
+    z.object({
+      id: z.string().nullable(),
+      title: z.string(),
+      description: z.string().nullable().catch(null),
+      source: z.string(),
+      card: z.number().int().nullable().catch(null),
+    })
+  ),
+  quoted: loose(
+    z.object({
+      id: z.string(),
+      preview: z.string().nullable().catch(null),
+      author: z.enum(['customer', 'store']).optional().catch(undefined),
+    })
+  ),
+  forwarded: loose(z.enum(['once', 'many'])),
+  link: loose(
+    z.object({
+      url: z.string(),
+      title: z.string().nullable().catch(null),
+      description: z.string().nullable().catch(null),
+    })
+  ),
+  location: loose(
+    z.object({
+      lat: z.number(),
+      lng: z.number(),
+      name: z.string().nullable().catch(null),
+      address: z.string().nullable().catch(null),
+      live: z.boolean().catch(false),
+    })
+  ),
+  contacts: loose(
+    z.array(
+      z.object({
+        name: z.string(),
+        phones: z
+          .array(z.object({ display: z.string(), digits: z.string() }))
+          .catch([]),
+      })
+    )
+  ),
+  poll: loose(
+    z.object({
+      question: z.string(),
+      options: z.array(z.string()),
+      multi: z.boolean().catch(false),
+      votes: z.record(z.string(), z.array(z.string())).catch({}),
+    })
+  ),
+  call: loose(z.object({ video: z.boolean().catch(false) })),
+  pix: loose(
+    z.object({
+      code: z.string().nullable().catch(null),
+      amount: z.string().nullable().catch(null),
+      merchant: z.string().nullable().catch(null),
+      key: z.string().nullable().catch(null),
+    })
+  ),
+  reactions: loose(z.record(z.string(), z.string())),
+  edits: loose(
+    z.array(
+      z.object({ body: z.string().nullable().catch(null), at: z.string() })
+    )
+  ),
+  unsupported: loose(z.array(z.string())),
+})
+
+export type MessageMetaType = z.infer<typeof MessageMetaSchema>
+
 export const MessageSummarySchema = z.object({
   id: z.string(),
   conversationId: z.string(),
@@ -470,6 +558,10 @@ export const MessageSummarySchema = z.object({
   occurredAt: instant,
   /** O modelo usado, quando `kind === 'template'` (F050). `null` em qualquer outra mensagem. */
   templateId: z.string().nullable(),
+  /** F456. `default`/`catch`: o cliente pode estar mais novo ou mais velho que o servidor. */
+  meta: MessageMetaSchema.nullable().catch(null).default(null),
+  editedAt: instant.nullable().catch(null).default(null),
+  revokedAt: instant.nullable().catch(null).default(null),
   version: z.number().int(),
 })
 
@@ -488,9 +580,21 @@ export const SendMessageRequest = z.object({
    * primeira.
    */
   id: z.uuid().optional(),
+  /**
+   * Responder citando (F458): a mensagem da conversa que esta responde, pelo
+   * id do Aeris. Só no aparelho vinculado.
+   */
+  quotedMessageId: z.uuid().optional(),
 })
 
 export type SendMessageBody = z.infer<typeof SendMessageRequest>
+
+/** Reagir a uma mensagem (F458). Vazio tira a reação da loja. */
+export const ReactToMessageRequest = z.object({
+  emoji: z.string().trim().max(16),
+})
+
+export type ReactToMessageBody = z.infer<typeof ReactToMessageRequest>
 
 /**
  * Cliente ↔ Party — o matching de telefone (F048).

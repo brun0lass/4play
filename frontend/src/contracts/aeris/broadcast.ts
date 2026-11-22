@@ -24,6 +24,8 @@ export const BROADCAST_SKIP_REASON_VALUES = [
   'canal_sem_documento',
   // F408: a vendedora do cliente mudou depois do aviso criado.
   'vendedora_mudou',
+  // O bom dia (18/11): não saiu na hora dele.
+  'passou_da_hora',
 ] as const
 export const BroadcastSkipReason = z.enum(BROADCAST_SKIP_REASON_VALUES)
 export type BroadcastSkipReason = z.infer<typeof BroadcastSkipReason>
@@ -135,7 +137,7 @@ export type BroadcastStatus = z.infer<typeof BroadcastStatus>
 
 export const BroadcastSummarySchema = z.object({
   id: z.string(),
-  kind: z.enum(['anuncio', 'cobranca', 'apresentacao']),
+  kind: z.enum(['anuncio', 'cobranca', 'apresentacao', 'bom_dia', 'chamada']),
   name: z.string(),
   status: BroadcastStatus,
   startsAt: z.string(),
@@ -226,6 +228,39 @@ export type BroadcastRecipientListResponse = z.infer<
 export const BroadcastActionRequest = z.object({ version: z.number().int() })
 export type BroadcastActionRequest = z.infer<typeof BroadcastActionRequest>
 
+/**
+ * O bom dia automático (dono, 18/11): rodízio entre os que mais compram,
+ * `perHour` por hora da `startHour` à `endHour`, pelo número da vendedora.
+ */
+export const BroadcastMorning = z
+  .object({
+    enabled: z.boolean(),
+    text: z.string().trim().min(1).max(500),
+    startHour: z.number().int().min(5).max(12),
+    endHour: z.number().int().min(5).max(12),
+    perHour: z.number().int().min(1).max(30),
+    pool: z.number().int().min(1).max(1000),
+    everyDays: z.number().int().min(1).max(30),
+  })
+  .refine((morning) => morning.endHour >= morning.startHour, {
+    message: 'A última hora não pode ser antes da primeira.',
+    path: ['endHour'],
+  })
+export type BroadcastMorning = z.infer<typeof BroadcastMorning>
+
+/** Chamar quem esfriou (dono, 19/11): às 10h, pelo número da vendedora. */
+export const BroadcastRecall = z.object({
+  enabled: z.boolean(),
+  text: z.string().trim().min(1).max(500),
+  hour: z.number().int().min(8).max(17),
+  perHour: z.number().int().min(1).max(30),
+  pool: z.number().int().min(1).max(1000),
+  idleDays: z.number().int().min(2).max(90),
+  minDays: z.number().int().min(1).max(30),
+  everyDays: z.number().int().min(1).max(90),
+})
+export type BroadcastRecall = z.infer<typeof BroadcastRecall>
+
 /** O ritmo e a cobrança automática — uma configuração por loja. */
 export const BroadcastConfigBody = z
   .object({
@@ -247,6 +282,10 @@ export const BroadcastConfigBody = z
     collectionSummary: z.boolean().default(false),
     /** F404: o texto antes do PDF. Ausente: fica o que está gravado. */
     summaryText: z.string().trim().min(1).max(1000).optional(),
+    /** O bom dia automático (dono, 18/11). Ausente: fica o que está gravado. */
+    morning: BroadcastMorning.optional(),
+    /** Chamar quem esfriou (dono, 19/11). Ausente: fica o que está gravado. */
+    recall: BroadcastRecall.optional(),
   })
   .refine((body) => body.gapMaxSeconds >= body.gapMinSeconds, {
     message: 'O intervalo máximo não pode ser menor que o mínimo.',
@@ -273,6 +312,25 @@ export const BroadcastConfigResponse = z.object({
     collectionText: z.string(),
     collectionSummary: z.boolean(),
     summaryText: z.string(),
+    morning: z.object({
+      enabled: z.boolean(),
+      text: z.string(),
+      startHour: z.number().int(),
+      endHour: z.number().int(),
+      perHour: z.number().int(),
+      pool: z.number().int(),
+      everyDays: z.number().int(),
+    }),
+    recall: z.object({
+      enabled: z.boolean(),
+      text: z.string(),
+      hour: z.number().int(),
+      perHour: z.number().int(),
+      pool: z.number().int(),
+      idleDays: z.number().int(),
+      minDays: z.number().int(),
+      everyDays: z.number().int(),
+    }),
   }),
   version: z.number().int().nullable(),
 })

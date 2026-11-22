@@ -1,6 +1,6 @@
 import type { PersonalizationType, ProductionOrderLineType } from '@/contracts/aeris/uniforms.ts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ClipboardPaste, Plus, Trash2, UserRoundPen } from 'lucide-react'
+import { ArrowDownAZ, ClipboardPaste, Plus, Trash2, UserRoundPen } from 'lucide-react'
 import { useState } from 'react'
 
 import { savePersonalization } from '@/api/uniforms'
@@ -94,6 +94,24 @@ const warningText = (warnings: Warnings): string[] => [
 ]
 
 const isSize = (value: string): value is Size => (SIZES as readonly string[]).includes(value)
+
+const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true })
+
+/**
+ * Em ordem alfabética, como o "classificar" do Excel com a linha inteira
+ * selecionada: o número, a peça, a cor, o tamanho e a quantidade vão junto do
+ * nome (o sócio, 18/11). Quem é só número fica no fim, pelo número; a linha
+ * ainda em branco, por último.
+ */
+const alphabetical = (rows: readonly Row[]): Row[] => {
+  const rank = (row: Row) => (row.name.trim() ? 0 : row.number.trim() ? 1 : 2)
+  return [...rows].sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      collator.compare(a.name.trim(), b.name.trim()) ||
+      collator.compare(a.number.trim(), b.number.trim())
+  )
+}
 
 /**
  * "Colar da planilha": uma linha por atleta, colunas separadas por tab, `;`
@@ -193,6 +211,7 @@ export const PersonalizationEditor = ({
   const disabled = !editable
   const warned = editable ? warningText(warningsOf(rows, gradePieces, lines)) : []
   const preview = parsePaste(pasteText, pastePiece)
+  const sorted = alphabetical(rows).every((row, index) => row === rows[index])
 
   return (
     <Section
@@ -275,6 +294,22 @@ export const PersonalizationEditor = ({
           <Button variant="outline" size="sm" icon={<ClipboardPaste className="h-4 w-4" />} onClick={() => setPasteOpen(true)}>
             Colar lista
           </Button>
+          {rows.length > 1 && (
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<ArrowDownAZ className="h-4 w-4" />}
+              disabled={sorted}
+              title={
+                sorted
+                  ? 'Já está em ordem alfabética.'
+                  : 'Ordena pelo nome; o número, a peça, a cor e o tamanho vão junto. Depois é só gravar.'
+              }
+              onClick={() => setRows((current) => alphabetical(current))}
+            >
+              Ordem A–Z
+            </Button>
+          )}
         </div>
       )}
 

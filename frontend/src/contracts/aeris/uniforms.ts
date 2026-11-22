@@ -205,6 +205,8 @@ export const PRODUCTION_SORTS = [
   'total',
   'stage',
   'pieces',
+  /** Quando o pedido saiu da fábrica (F462) — a ordem dos entregues. */
+  'closedAt',
 ] as const
 
 export const ProductionQueueQuery = z.object({
@@ -226,10 +228,15 @@ export const ProductionQueueQuery = z.object({
   mine: flag,
   dispatchFrom: Day.optional(),
   dispatchTo: Day.optional(),
-  /** Só os que passaram da data de despacho. */
+  /** Só os que passaram da data de despacho e ainda não saíram. */
   late: flag,
   /** Os rascunhos, em vez dos confirmados. */
   drafts: flag,
+  /**
+   * Os que já saíram da fábrica — despachados ou retirados —, em vez dos
+   * abertos (F462). Vence `drafts`.
+   */
+  delivered: flag,
   branchId: z.uuid().optional(),
   /** Decide "hoje" para o atraso — às 22h em São Paulo já é amanhã em UTC. */
   timeZone: z
@@ -382,6 +389,11 @@ export const ProductionOrderSummary = z.object({
   number: z.number().int().nullable(),
   status: z.enum(['draft', 'confirmed', 'fulfilled', 'cancelled']),
   issuedAt: z.string(),
+  /**
+   * Quando o pedido saiu da fábrica — despachado ou retirado — ou foi
+   * cancelado (F462). Nulo no pedido aberto.
+   */
+  closedAt: z.string().nullable().default(null),
   customerPartyId: z.string(),
   customerName: z.string(),
   customerCity: z.string().nullable(),
@@ -424,6 +436,14 @@ export const ProductionOrderSummary = z.object({
   artVersion: z.number().int(),
   artReady: z.boolean(),
   productionFileReady: z.boolean(),
+  /**
+   * As marcas da Planilha (F463): o PDF de impressão pronto, o mockup pronto e
+   * o pedido de evento (que sobe na Planilha). Não são o "Arte no Drive" e o
+   * "Arquivo do Corel" acima.
+   */
+  printPdf: z.boolean().default(false),
+  mockup: z.boolean().default(false),
+  event: z.boolean().default(false),
   gradeChecked: z.boolean(),
   notes: z.string().nullable(),
   /** 0 quando o pedido ainda não tem ficha. */
@@ -857,6 +877,35 @@ export const SaveArtResponse = z.object({
 })
 
 export type SaveArtResponseType = z.infer<typeof SaveArtResponse>
+
+/**
+ * Um clique numa marca da Planilha (F463). Só as que vierem mudam; cada uma é
+ * o valor novo (marcado ou não), sem versão — a marca não esbarra na arte nem
+ * na ficha. O PDF e o mockup são de quem faz a arte; o evento, de quem atende.
+ */
+export const SaveOrderMarksRequest = z
+  .object({
+    printPdf: z.boolean().optional(),
+    mockup: z.boolean().optional(),
+    event: z.boolean().optional(),
+  })
+  .refine(
+    (body) =>
+      body.printPdf !== undefined ||
+      body.mockup !== undefined ||
+      body.event !== undefined,
+    { message: 'Diga qual marca mudou.' }
+  )
+
+export type SaveOrderMarksBody = z.infer<typeof SaveOrderMarksRequest>
+
+export const OrderMarksResponse = z.object({
+  printPdf: z.boolean(),
+  mockup: z.boolean(),
+  event: z.boolean(),
+})
+
+export type OrderMarksResponseType = z.infer<typeof OrderMarksResponse>
 
 /**
  * O designer do pedido escolhido já no atendimento (F317): o pedido chega à
