@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Factory, Plus, ReceiptText, Search } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Factory, Plus, ReceiptText, RotateCcw, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link } from 'react-router'
 
@@ -16,7 +16,9 @@ import {
   type OpenOrders,
 } from '@/api/finance'
 import { useAuth } from '@/auth/AuthProvider'
+import { BalanceBar } from '@/components/finance/BalanceBar'
 import { NewEntryDialog } from '@/components/finance/NewEntryDialog'
+import { ReopenDialog } from '@/components/finance/ReopenDialog'
 import { SettleDialog } from '@/components/finance/SettleDialog'
 import { Badge, Button, Empty, ErrorBox, PageHeader, Spinner } from '@/components/ui'
 import { day, int, money } from '@/lib/format'
@@ -79,8 +81,12 @@ export const FinanceiroPage = () => {
   const [search, setSearch] = useState('')
   const [offset, setOffset] = useState(0)
   const [settling, setSettling] = useState<Entry | null>(null)
+  const [reopening, setReopening] = useState<Entry | null>(null)
   const [creating, setCreating] = useState(false)
+  // O mês da tela (sócio, 19/11: "trabalhar com o mês na tela"): vale para o
+  // Faturado e para a lista. `allMonths` desliga o recorte da lista.
   const [monthOffset, setMonthOffset] = useState(0)
+  const [allMonths, setAllMonths] = useState(false)
   const deferred = useDeferredValue(search.trim())
   const month = monthRange(monthOffset)
 
@@ -100,8 +106,11 @@ export const FinanceiroPage = () => {
     placeholderData: keepPreviousData,
   })
 
+  // Vencidos ignora o mês: uma conta atrasada de outubro não pode sumir em novembro.
+  const byMonth = !allMonths && filter !== 'overdue'
+  const range = { from: month.from.toISOString(), to: month.to.toISOString() }
   const entries = useQuery({
-    queryKey: ['finance', 'entries', direction, filter, deferred, offset],
+    queryKey: ['finance', 'entries', direction, filter, deferred, offset, byMonth ? range.from : 'all'],
     queryFn: ({ signal }) =>
       fetchEntries(
         {
@@ -112,6 +121,9 @@ export const FinanceiroPage = () => {
           offset,
           limit: PAGE,
           order: filter === 'settled' ? 'desc' : 'asc',
+          // Em aberto: o que vence no mês. Recebidos/Pagos: o que foi quitado no mês.
+          ...(byMonth && filter === 'settled' ? { settledFrom: range.from, settledTo: range.to, sort: 'settled_at' as const } : {}),
+          ...(byMonth && filter === 'open' ? { dueFrom: range.from, dueTo: range.to } : {}),
         },
         signal
       ),
@@ -127,6 +139,11 @@ export const FinanceiroPage = () => {
 
   const canSettle = can('finance.settle')
   const receiving = direction === 'receivable'
+  const changeMonth = (next: number) => {
+    setMonthOffset(Math.max(0, next))
+    setAllMonths(false)
+    setOffset(0)
+  }
 
   return (
     <div className="ph-no-capture">
@@ -134,11 +151,14 @@ export const FinanceiroPage = () => {
         kicker="Contas a receber e a pagar"
         title="Financeiro"
         actions={
-          can('finance.write') && (
-            <Button variant="lime" icon={<Plus className="h-4 w-4" strokeWidth={3} />} onClick={() => setCreating(true)}>
-              Lançar conta
-            </Button>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            <MonthSwitcher label={month.label} canNext={monthOffset > 0} onPrevious={() => changeMonth(monthOffset + 1)} onNext={() => changeMonth(monthOffset - 1)} />
+            {can('finance.write') && (
+              <Button variant="lime" icon={<Plus className="h-4 w-4" strokeWidth={3} />} onClick={() => setCreating(true)}>
+                Lançar conta
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -158,9 +178,6 @@ export const FinanceiroPage = () => {
             error={billed.error}
             label={month.label}
             loading={billed.isFetching}
-            canNext={monthOffset > 0}
-            onPrevious={() => setMonthOffset((m) => m + 1)}
-            onNext={() => setMonthOffset((m) => Math.max(0, m - 1))}
           />
         )}
         <SummaryCard
@@ -172,6 +189,8 @@ export const FinanceiroPage = () => {
           onOverdue={() => choose('payable', 'overdue')}
         />
       </div>
+
+      <BalanceBar />
 
       {/* Lista */}
       <section className="card mt-6 p-5">
@@ -218,6 +237,25 @@ export const FinanceiroPage = () => {
               </button>
             ))}
           </div>
+          {filter !== 'factory' && (
+            <div className="flex items-center gap-1 text-xs font-bold">
+              {filter === 'overdue' ? (
+                <span className="text-muted">de todos os meses</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAllMonths((v) => !v)
+                    setOffset(0)
+                  }}
+                  className={clsx('rounded-full border px-3 py-1.5 transition', allMonths ? 'border-line text-muted hover:border-ink/40' : 'border-lime bg-lime/30 text-ink')}
+                  title={allMonths ? 'Mostrar só o mês escolhido no topo' : 'Mostrar todos os meses'}
+                >
+                  {allMonths ? 'Todos os meses' : `Só ${month.label.toLowerCase()}`}
+                </button>
+              )}
+            </div>
+          )}
           <div className="relative ml-auto w-full max-w-xs">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
             <input value={search} onChange={(e) => { setSearch(e.target.value); setOffset(0) }} placeholder="Cliente, fornecedor ou descrição" className="field pl-9" />
@@ -232,9 +270,11 @@ export const FinanceiroPage = () => {
         {entries.isError && <ErrorBox message={errorMessage(entries.error)} onRetry={() => void entries.refetch()} />}
         {entries.data?.items.length === 0 && (
           <Empty title={filter === 'overdue' ? 'Nada vencido' : 'Nenhuma conta aqui'}>
-            {receiving && filter === 'open'
-              ? `O título de um pedido nasce quando ele sai da fábrica (despachado ou retirado).${seesFactory ? ' Até lá, o que ele tem a receber está em "Na fábrica".' : ''}`
-              : 'Tente outro filtro.'}
+            {byMonth
+              ? `Nada ${filter === 'settled' ? (receiving ? 'recebido' : 'pago') : 'vencendo'} em ${month.label.toLowerCase()}. Troque o mês no topo ou veja todos os meses.`
+              : receiving && filter === 'open'
+                ? `O título de um pedido nasce quando ele sai da fábrica (despachado ou retirado).${seesFactory ? ' Até lá, o que ele tem a receber está em "Na fábrica".' : ''}`
+                : 'Tente outro filtro.'}
           </Empty>
         )}
 
@@ -279,11 +319,22 @@ export const FinanceiroPage = () => {
                       </td>
                       <td className="px-3 py-3 text-right">{money(entry.amount)}</td>
                       <td className="px-3 py-3 text-right font-extrabold">{entry.status === 'open' ? money(entry.outstanding) : '—'}</td>
-                      <td className="px-5 py-3 text-right">
+                      <td className="px-5 py-3 text-right whitespace-nowrap">
                         {entry.status === 'open' && canSettle && (
                           <Button size="sm" variant={entry.isOverdue ? 'ink' : 'outline'} onClick={() => setSettling(entry)}>
                             {receiving ? 'Receber' : 'Pagar'}
                           </Button>
+                        )}
+                        {/* Quitado, ou com baixa parcial: dá para desfazer a baixa. */}
+                        {canSettle && entry.status !== 'cancelled' && Number(entry.settledAmount) > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setReopening(entry)}
+                            className="ml-2 inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1 text-[11px] font-bold text-muted hover:border-ink/40 hover:text-ink"
+                            title="Desfaz a baixa e volta o lançamento para em aberto"
+                          >
+                            <RotateCcw className="h-3 w-3" /> Reabrir
+                          </button>
                         )}
                       </td>
                     </tr>
@@ -313,6 +364,7 @@ export const FinanceiroPage = () => {
       </section>
 
       <SettleDialog entry={settling} onClose={() => setSettling(null)} />
+      <ReopenDialog entry={reopening} onClose={() => setReopening(null)} />
       <NewEntryDialog open={creating} initialDirection={direction} onClose={() => setCreating(false)} />
     </div>
   )
@@ -435,23 +487,46 @@ const ReceivableCard = ({
   )
 }
 
+/** O mês da tela: muda o Faturado e a lista juntos. */
+const MonthSwitcher = ({
+  label,
+  canNext,
+  onPrevious,
+  onNext,
+}: {
+  label: string
+  canNext: boolean
+  onPrevious: () => void
+  onNext: () => void
+}) => (
+  <div className="flex items-center gap-1 rounded-full border border-line bg-white px-1 py-1">
+    <button type="button" onClick={onPrevious} className="rounded-full p-1.5 text-muted hover:bg-paper hover:text-ink" aria-label="Mês anterior">
+      <ChevronLeft className="h-4 w-4" />
+    </button>
+    <span className="min-w-36 text-center text-sm font-extrabold">{label}</span>
+    <button
+      type="button"
+      onClick={onNext}
+      disabled={!canNext}
+      className="rounded-full p-1.5 text-muted hover:bg-paper hover:text-ink disabled:opacity-30"
+      aria-label="Próximo mês"
+    >
+      <ChevronRight className="h-4 w-4" />
+    </button>
+  </div>
+)
+
 /** O faturado do mês: o que foi fechado, separado entre o que já saiu e o que está na fábrica. */
 const BilledCard = ({
   billed,
   error,
   label,
   loading,
-  canNext,
-  onPrevious,
-  onNext,
 }: {
   billed: Billed | undefined
   error: unknown
   label: string
   loading: boolean
-  canNext: boolean
-  onPrevious: () => void
-  onNext: () => void
 }) => (
   <div className="card rounded-3xl p-5">
     <div className="flex flex-wrap items-center gap-2">
@@ -459,21 +534,7 @@ const BilledCard = ({
         <ReceiptText className="h-5 w-5" />
       </span>
       <h2 className="text-sm font-extrabold tracking-wider uppercase">Faturado</h2>
-      <div className="ml-auto flex items-center gap-1">
-        <button type="button" onClick={onPrevious} className="rounded-full p-1 text-muted hover:bg-paper hover:text-ink" aria-label="Mês anterior">
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        <span className="min-w-28 text-center text-xs font-bold">{label}</span>
-        <button
-          type="button"
-          onClick={onNext}
-          disabled={!canNext}
-          className="rounded-full p-1 text-muted hover:bg-paper hover:text-ink disabled:opacity-30"
-          aria-label="Próximo mês"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </button>
-      </div>
+      <span className="ml-auto text-xs font-bold text-muted">{label}</span>
     </div>
     {error ? (
       <p className="mt-4 text-sm">{errorMessage(error)}</p>

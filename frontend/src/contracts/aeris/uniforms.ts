@@ -3067,7 +3067,8 @@ export const AnswerArtApprovalRequest = z
     comment: optionalText(2000),
   })
   .refine(
-    (value) => value.decision === 'aprovado' || (value.comment?.length ?? 0) >= 3,
+    (value) =>
+      value.decision === 'aprovado' || (value.comment?.length ?? 0) >= 3,
     { message: 'Diga o que precisa mudar na arte.', path: ['comment'] }
   )
 
@@ -3078,3 +3079,77 @@ export const ArtApprovalImageParams = z.object({
   attachmentId: z.uuid(),
   rendition: z.string(),
 })
+
+/**
+ * A atividade da equipe (F467): o que cada pessoa fez na conta, lido do
+ * registro de auditoria. Só quem gerencia (`uniforms.manage`) lê.
+ */
+const activityDay = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.')
+
+export const TeamActivityQuery = z.object({
+  userId: z.uuid().optional(),
+  orderId: z.uuid().optional(),
+  /** As ações (`uniforms.order.stage_changed`) ou prefixos (`uniforms.order.*`); vazio = todas. */
+  actions: csv(z.string().trim().min(1).max(80)),
+  /** AAAA-MM-DD, inclusive, no fuso da loja. */
+  from: activityDay.optional(),
+  /** AAAA-MM-DD, inclusive, no fuso da loja. */
+  to: activityDay.optional(),
+  /** A página seguinte: o `occurredAt` do último item recebido. */
+  before: z.iso.datetime({ offset: true }).optional(),
+  limit: z.coerce.number().int().min(1).max(300).default(100),
+})
+
+export const TeamActivityEvent = z.object({
+  id: z.string(),
+  occurredAt: z.string(),
+  action: z.string(),
+  userId: z.string().nullable(),
+  userName: z.string().nullable(),
+  subjectType: z.string().nullable(),
+  subjectId: z.string().nullable(),
+  orderId: z.string().nullable(),
+  orderNumber: z.number().int().nullable(),
+  customerName: z.string().nullable(),
+  /** O que a rota gravou junto (nunca senha nem token — regra do 0003). */
+  data: z.record(z.string(), z.unknown()),
+})
+
+export type TeamActivityEventType = z.infer<typeof TeamActivityEvent>
+
+export const TeamActivityResponse = z.object({
+  events: z.array(TeamActivityEvent),
+})
+
+export const TeamActivitySummaryQuery = z.object({
+  from: activityDay,
+  to: activityDay,
+})
+
+export const TeamActivitySummaryResponse = z.object({
+  from: z.string(),
+  to: z.string(),
+  people: z.array(
+    z.object({
+      userId: z.string(),
+      userName: z.string(),
+      /** Dias em que a pessoa apareceu no período, acessos incluídos. */
+      activeDays: z.number().int().nonnegative(),
+      lastAt: z.string(),
+      actions: z.array(
+        z.object({
+          action: z.string(),
+          /** O tipo do documento de venda (`order`, `sale`…); nulo nas demais. */
+          kind: z.string().nullable(),
+          count: z.number().int().positive(),
+        })
+      ),
+    })
+  ),
+})
+
+export type TeamActivitySummaryResponseType = z.infer<
+  typeof TeamActivitySummaryResponse
+>

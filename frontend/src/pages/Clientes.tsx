@@ -83,7 +83,7 @@ export const ClientesPage = () => {
         footer={<Button variant="ink" onClick={() => setViewing(null)}>Fechar</Button>}
       >
         <p className="mb-4 text-sm text-muted">
-          Do mais novo para o mais velho, com as impressoras em que cada pedido saiu. Abra um pedido para repetir.
+          Um resumo de cada pedido, do mais novo para o mais velho, com as impressoras em que saiu. Clique num pedido para abrir a ficha inteira (grade, arte, itens) — e repetir.
         </p>
         {viewing && <CustomerHistory partyId={viewing.id} />}
       </Modal>

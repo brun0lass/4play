@@ -154,7 +154,7 @@ export const GROUPED_NAV: NavGroup[] = [
       },
       {
         to: '/diario',
-        label: 'Diário da ficha',
+        label: 'Atividade da equipe',
         icon: ClipboardList,
         show: (a) => a.isManager,
       },

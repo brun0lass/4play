@@ -2,7 +2,11 @@ import {
   CreateIncidentRequest,
   IncidentListResponse,
   ClientEventListResponse,
+  TeamActivityResponse,
+  TeamActivitySummaryResponse,
   type ClientEventSummaryType,
+  type TeamActivityEventType,
+  type TeamActivitySummaryResponseType,
   IncidentResponse,
   ResolveIncidentRequest,
   SectorResponse,
@@ -899,3 +903,20 @@ export const answerArtApproval = async (
       body: AnswerArtApprovalRequest.parse(input),
     })
   )
+
+/**
+ * A atividade da equipe (F467 do Aeris): tudo que cada pessoa fez, do mais
+ * novo para o mais velho. `before` pede a página seguinte.
+ */
+export const fetchTeamActivity = async (
+  query: { userId?: string; orderId?: string; actions?: string; from?: string; to?: string; before?: string; limit?: number },
+  signal?: AbortSignal
+): Promise<TeamActivityEventType[]> =>
+  TeamActivityResponse.parse(await request(`${BASE}/activity${qs(query)}`, { signal })).events
+
+/** Quanto cada pessoa fez entre dois dias (AAAA-MM-DD, inclusive). */
+export const fetchTeamActivitySummary = async (
+  query: { from: string; to: string },
+  signal?: AbortSignal
+): Promise<TeamActivitySummaryResponseType> =>
+  TeamActivitySummaryResponse.parse(await request(`${BASE}/activity/summary${qs(query)}`, { signal }))

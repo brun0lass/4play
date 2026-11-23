@@ -14,10 +14,11 @@ import type { UniformFunction } from '@/lib/uniforms'
  * - `cashier` tem o financeiro (títulos, baixas, cobrança, gastos) e NÃO tem a
  *   produção: é o Financeiro.
  * - `manager` vê e mexe em tudo, menos cadastrar a equipe.
- * - `admin` é como o dono.
+ * - `admin` é como o dono, menos uma coisa: só o `owner` dá (ou tira) o papel
+ *   de dono, e ninguém mexe em quem está acima de si (regra do Aeris).
  */
 
-export type ProfileKey = 'atendente' | 'designer' | 'operador' | 'financeiro' | 'gerente' | 'admin'
+export type ProfileKey = 'atendente' | 'designer' | 'operador' | 'financeiro' | 'gerente' | 'admin' | 'dono'
 
 export const PRODUCTION_PROFILES: { key: ProfileKey; fn: UniformFunction }[] = [
   { key: 'atendente', fn: 'atendimento' },
@@ -65,6 +66,12 @@ export const PROFILE_META: Record<
     role: 'admin',
     production: false,
   },
+  dono: {
+    label: 'Dono',
+    what: 'Tudo que o administrador faz e mais: só o dono dá ou tira o perfil de dono.',
+    role: 'owner',
+    production: false,
+  },
 }
 
 const FN_LABEL: Record<UniformFunction, string> = {
@@ -100,6 +107,7 @@ export const profileOf = (
 ): { exclusive: ProfileKey | null; production: UniformFunction[] } => {
   if (role === 'cashier') return { exclusive: 'financeiro', production: [] }
   if (role === 'manager') return { exclusive: 'gerente', production: [...functions] }
-  if (role === 'admin' || role === 'owner') return { exclusive: 'admin', production: [] }
+  if (role === 'owner') return { exclusive: 'dono', production: [] }
+  if (role === 'admin') return { exclusive: 'admin', production: [] }
   return { exclusive: null, production: [...functions] }
 }

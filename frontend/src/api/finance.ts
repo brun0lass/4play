@@ -4,9 +4,12 @@ import { CashSessionList } from '@/contracts/aeris/cash.ts'
 import {
   AgeingResponse,
   CreateFinanceEntryRequest,
+  FinanceBalanceResponse,
   FinanceEntriesResponse,
   FinanceEntryListResponse,
   FinanceEntryResponse,
+  ReverseSettlementRequest,
+  SetOpeningBalanceRequest,
   SettleFinanceEntryRequest,
 } from '@/contracts/aeris/finance.ts'
 import { PaymentMethodList } from '@/contracts/aeris/payments.ts'
@@ -31,6 +34,7 @@ export type Entry = EntryPage['items'][number]
 export type EntryDetail = z.infer<typeof FinanceEntryResponse>['entry']
 export type Ageing = z.infer<typeof AgeingResponse>
 export type PaymentMethod = z.infer<typeof PaymentMethodList>['methods'][number]
+export type Balance = z.infer<typeof FinanceBalanceResponse>
 
 export const fetchAgeing = async (direction: Direction, signal?: AbortSignal): Promise<Ageing> =>
   AgeingResponse.parse(await request(`/api/v1/finance/ageing${qs({ direction })}`, { signal }))
@@ -44,6 +48,13 @@ export const fetchEntries = async (
     offset?: number
     limit?: number
     order?: 'asc' | 'desc'
+    /** Vence dentro do período (instantes ISO). */
+    dueFrom?: string
+    dueTo?: string
+    /** Quitado dentro do período (instantes ISO) — a visão por mês de Recebidos/Pagos. */
+    settledFrom?: string
+    settledTo?: string
+    sort?: 'due_at' | 'settled_at'
   },
   signal?: AbortSignal
 ): Promise<EntryPage> =>
@@ -52,7 +63,7 @@ export const fetchEntries = async (
       `/api/v1/finance/entries${qs({
         ...query,
         overdueOnly: query.overdueOnly ? 'true' : undefined,
-        sort: 'due_at',
+        sort: query.sort ?? 'due_at',
       })}`,
       { signal }
     )
@@ -79,6 +90,35 @@ export const createEntry = async (input: z.input<typeof CreateFinanceEntryReques
       body: CreateFinanceEntryRequest.parse(input),
     })
   ).entries
+
+/**
+ * Desfaz uma baixa (o Aeris grava o estorno como outra linha — a baixa e o
+ * estorno ficam no histórico). Com todas as baixas desfeitas, o título volta
+ * para "em aberto". Devolve o título com a versão nova.
+ */
+export const reverseSettlement = async (
+  entryId: string,
+  settlementId: string,
+  input: z.input<typeof ReverseSettlementRequest>
+): Promise<EntryDetail> =>
+  FinanceEntryResponse.parse(
+    await request(`/api/v1/finance/entries/${entryId}/settlements/${settlementId}/reverse`, {
+      method: 'POST',
+      body: ReverseSettlementRequest.parse(input),
+    })
+  ).entry
+
+/** O saldo: o inicial (data e valor) mais o que entrou menos o que saiu desde ele (F468). */
+export const fetchBalance = async (signal?: AbortSignal): Promise<Balance> =>
+  FinanceBalanceResponse.parse(await request('/api/v1/finance/balance', { signal }))
+
+export const saveOpeningBalance = async (input: z.input<typeof SetOpeningBalanceRequest>): Promise<Balance> =>
+  FinanceBalanceResponse.parse(
+    await request('/api/v1/finance/opening-balance', {
+      method: 'PUT',
+      body: SetOpeningBalanceRequest.parse(input),
+    })
+  )
 
 export const fetchPaymentMethods = async (signal?: AbortSignal): Promise<PaymentMethod[]> =>
   PaymentMethodList.parse(await request('/api/v1/payments/methods', { signal })).methods.filter(

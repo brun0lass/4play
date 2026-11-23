@@ -4,6 +4,7 @@ import { KeyRound, Pencil, UserCheck, UserPlus, UserX, Users } from 'lucide-reac
 import { useEffect, useState } from 'react'
 
 import { addMember, changeRole, fetchTeam, resetPassword, setMemberActive, type TeamMember } from '@/api/team'
+import { useAuth } from '@/auth/AuthProvider'
 import { replaceMemberFunctions, setMemberClientLink } from '@/api/uniforms'
 import { Section } from '@/components/ficha/Section'
 import { InviteCard } from '@/components/team/InviteCard'
@@ -111,6 +112,8 @@ const InviteDialog = ({ open, onClose }: { open: boolean; onClose: () => void })
   const [profile, setProfile] = useState<ProfileValue>({ exclusive: null, production: [] })
   const [clientLink, setClientLink] = useState(true)
   const [result, setResult] = useState<{ name: string; email: string; password: string | null } | null>(null)
+  const { session } = useAuth()
+  const isOwner = session?.context?.role === 'owner'
 
   useEffect(() => {
     if (open) {
@@ -187,7 +190,7 @@ const InviteDialog = ({ open, onClose }: { open: boolean; onClose: () => void })
           </div>
           <div>
             <span className="label">Perfil</span>
-            <ProfilePicker value={profile} onChange={setProfile} />
+            <ProfilePicker value={profile} onChange={setProfile} canGrantOwner={isOwner} />
           </div>
           <ClientLinkToggle on={clientLink} onChange={setClientLink} />
           {mutation.isError && <ErrorBox message={errorMessage(mutation.error)} />}
@@ -213,6 +216,10 @@ const EditDialog = ({
   const [profile, setProfile] = useState<ProfileValue>({ exclusive: null, production: [] })
   const [clientLink, setClientLink] = useState(true)
   const [newPassword, setNewPassword] = useState<string | null>(null)
+  const { session } = useAuth()
+  const isOwner = session?.context?.role === 'owner'
+  // O Aeris não deixa ninguém mexer em quem está acima de si: um dono só o dono edita.
+  const locked = member?.role === 'owner' && !isOwner
 
   useEffect(() => {
     if (member) {
@@ -274,7 +281,7 @@ const EditDialog = ({
         ) : (
           <>
             <Button variant="ghost" onClick={onClose}>Cancelar</Button>
-            <Button variant="lime" busy={save.isPending} disabled={!profileValid(profile)} onClick={() => save.mutate()}>
+            <Button variant="lime" busy={save.isPending} disabled={!profileValid(profile) || locked} onClick={() => save.mutate()}>
               Salvar perfil
             </Button>
           </>
@@ -286,7 +293,12 @@ const EditDialog = ({
       ) : member ? (
         <div className="space-y-5">
           <p className="text-sm text-muted">{member.email}</p>
-          <ProfilePicker value={profile} onChange={setProfile} />
+          {locked && (
+            <p className="rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+              {member.displayName} é dono da conta. Só um dono pode mudar o perfil, a senha ou o acesso de outro dono.
+            </p>
+          )}
+          <ProfilePicker value={profile} onChange={setProfile} canGrantOwner={isOwner} />
           <ClientLinkToggle on={clientLink} onChange={setClientLink} />
           <div className="flex flex-wrap gap-2 border-t border-line pt-4">
             <Button variant="outline" size="sm" busy={reset.isPending} icon={<KeyRound className="h-4 w-4" />} onClick={() => reset.mutate()}>

@@ -900,6 +900,8 @@ export {
   FinanceStatusSchema,
   ReverseSettlementRequest,
   SetCreditRequest,
+  SetOpeningBalanceRequest,
+  FinanceBalanceResponse,
   SettleFinanceEntryRequest,
   SettleSplitRequest,
   UpdateFinanceEntryRequest,
@@ -1453,6 +1455,13 @@ export {
   AssignDesignerRequest,
   AssignDesignerResponse,
   type AssignDesignerBody,
+  TeamActivityQuery,
+  TeamActivityEvent,
+  TeamActivityResponse,
+  TeamActivitySummaryQuery,
+  TeamActivitySummaryResponse,
+  type TeamActivityEventType,
+  type TeamActivitySummaryResponseType,
 } from './uniforms.ts'
 export {
   AlertStreamEvent,

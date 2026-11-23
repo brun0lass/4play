@@ -189,10 +189,15 @@ export const FinanceEntryListQuery = z.object({
     .optional(),
   dueFrom: instant.optional(),
   dueTo: instant.optional(),
+  /** Quitado (`settled_at`) dentro do período — a visão por mês de "Recebidos/Pagos" (F468). */
+  settledFrom: instant.optional(),
+  settledTo: instant.optional(),
   search: z.string().trim().max(120).optional(),
   offset: z.coerce.number().int().nonnegative().default(0),
   limit: z.coerce.number().int().positive().max(100).default(20),
-  sort: z.enum(['due_at', 'amount', 'issued_at']).default('due_at'),
+  sort: z
+    .enum(['due_at', 'amount', 'issued_at', 'settled_at'])
+    .default('due_at'),
   order: z.enum(['asc', 'desc']).default('asc'),
 })
 
@@ -300,6 +305,51 @@ export const ReverseSettlementRequest = z.object({
 })
 
 export type ReverseSettlementRequest = z.infer<typeof ReverseSettlementRequest>
+
+/**
+ * O saldo inicial do financeiro (F468): o dia em que foi contado e o valor —
+ * negativo quando a conta começa no vermelho.
+ */
+export const SetOpeningBalanceRequest = z.object({
+  asOf: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data no formato AAAA-MM-DD.'),
+  amount: z
+    .string()
+    .trim()
+    .regex(
+      /^-?\d{1,12}(\.\d{1,2})?$/,
+      'O saldo deve ser um número com ponto decimal, por exemplo 1500.00'
+    ),
+  /** A versão que a tela leu; nula quando ainda não existe saldo inicial. */
+  version: z.number().int().positive().nullable(),
+})
+
+export type SetOpeningBalanceRequest = z.infer<typeof SetOpeningBalanceRequest>
+
+/**
+ * O saldo do dia: o inicial mais o que entrou menos o que saiu desde a data
+ * dele. Sem saldo inicial, `opening` e `balance` vêm nulos.
+ */
+export const FinanceBalanceResponse = z.object({
+  opening: z
+    .object({
+      asOf: z.string(),
+      amount: z.string(),
+      version: z.number().int().positive(),
+      updatedAt: z.string(),
+      updatedByName: z.string().nullable(),
+    })
+    .nullable(),
+  /** Baixas dos títulos a receber desde o saldo inicial, líquidas dos estornos. */
+  received: z.string(),
+  /** Pagamentos das vendas (sinal, retirada, balcão), líquidos das devoluções. */
+  sales: z.string(),
+  /** Baixas dos títulos a pagar desde o saldo inicial, líquidas dos estornos. */
+  paid: z.string(),
+  balance: z.string().nullable(),
+  computedAt: z.string(),
+})
+
+export type FinanceBalanceResponse = z.infer<typeof FinanceBalanceResponse>
 
 export const CancelFinanceEntryRequest = z.object({
   version: z.number().int().positive(),

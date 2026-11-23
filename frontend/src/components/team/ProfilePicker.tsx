@@ -9,7 +9,7 @@ export type ProfileValue = { exclusive: ProfileKey | null; production: UniformFu
 export const profileValid = (value: ProfileValue): boolean =>
   value.exclusive !== null || value.production.length > 0
 
-const EXCLUSIVE: ProfileKey[] = ['financeiro', 'gerente', 'admin']
+const EXCLUSIVE: ProfileKey[] = ['financeiro', 'gerente', 'admin', 'dono']
 
 /** O link do cliente. Ligado para todo mundo, até alguém desligar. */
 export const ClientLinkToggle = ({
@@ -53,9 +53,12 @@ export const ClientLinkToggle = ({
 export const ProfilePicker = ({
   value,
   onChange,
+  canGrantOwner = false,
 }: {
   value: ProfileValue
   onChange: (value: ProfileValue) => void
+  /** Só o dono dá o perfil de dono (regra do Aeris); para os outros o cartão fica apagado. */
+  canGrantOwner?: boolean
 }) => (
   <div className="space-y-3">
     <div>
@@ -85,13 +88,14 @@ export const ProfilePicker = ({
     </div>
     <div>
       <p className="mb-1.5 text-[11px] font-bold tracking-wide text-muted uppercase">Escritório e gestão</p>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2">
         {EXCLUSIVE.map((key) => (
           <Card
             key={key}
             on={value.exclusive === key}
             title={PROFILE_META[key].label}
-            what={PROFILE_META[key].what}
+            what={key === 'dono' && !canGrantOwner ? `${PROFILE_META[key].what} Só quem já é dono pode marcar.` : PROFILE_META[key].what}
+            disabled={key === 'dono' && !canGrantOwner && value.exclusive !== 'dono'}
             onClick={() =>
               onChange(
                 key === 'gerente'
@@ -118,19 +122,22 @@ const Card = ({
   what,
   onClick,
   square = false,
+  disabled = false,
 }: {
   on: boolean
   title: string
   what: string
   onClick: () => void
   square?: boolean
+  disabled?: boolean
 }) => (
   <button
     type="button"
     onClick={onClick}
     aria-pressed={on}
+    disabled={disabled}
     className={clsx(
-      'flex h-full flex-col gap-1 rounded-2xl border-2 p-3 text-left transition',
+      'flex h-full flex-col gap-1 rounded-2xl border-2 p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50',
       on ? 'border-ink bg-lime' : 'border-line bg-white hover:border-ink/30'
     )}
   >

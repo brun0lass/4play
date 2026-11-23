@@ -1,4 +1,4 @@
-import { History, Layers, Printer } from 'lucide-react'
+import { ArrowRight, History, Layers, Printer } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
@@ -56,7 +56,8 @@ export const CustomerHistory = ({
           const machines = printersOf(order)
           return (
             <li key={order.id}>
-              <Link to={`/pedidos/${order.id}`} className="block rounded-2xl border border-line p-3 transition hover:border-ink/30">
+              {/* O cartão é um resumo; o pedido inteiro (grade, arte, itens) abre no clique. */}
+              <Link to={`/pedidos/${order.id}`} className="group block rounded-2xl border border-line p-3 transition hover:border-ink/30">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-extrabold">
                     {orderRef(order)} <span className="font-semibold text-muted">· {day(order.issuedAt)}</span>
@@ -88,6 +89,9 @@ export const CustomerHistory = ({
                       <Layers className="h-3 w-3" /> {order.batches.length + 1} levas
                     </span>
                   )}
+                  <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-extrabold text-ink/70 group-hover:text-ink group-hover:underline">
+                    Abrir o pedido <ArrowRight className="h-3 w-3" />
+                  </span>
                 </div>
               </Link>
             </li>
