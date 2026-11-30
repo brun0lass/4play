@@ -88,6 +88,11 @@ export const SaveMaxConfigRequest = z.object({
   config: MaxConfigBody,
   /** Nulo na primeira gravação. */
   version: z.number().int().nullable(),
+  /**
+   * F596: ligar, desligar ou mudar os números do MAX no WhatsApp pede a
+   * senha da loja (cadeado).
+   */
+  authorisationId: z.uuid().optional(),
 })
 export type SaveMaxConfigRequest = z.input<typeof SaveMaxConfigRequest>
 

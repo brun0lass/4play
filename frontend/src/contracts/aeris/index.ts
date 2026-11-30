@@ -50,6 +50,7 @@ export {
   IssuanceGapSchema,
   TaxRegimeSchema,
   UpdateCompanyRequest,
+  TenantFeaturesResponse,
   type UpdateCompanyBody,
 } from './organization.ts'
 
@@ -516,6 +517,7 @@ export {
   MemberSessionList,
   MemberSessionSummary,
   MemberStatusSchema,
+  ResetMemberPasswordRequest,
   ResetMemberPasswordResponse,
   RevokeSessionsResponse,
   SalespersonList,

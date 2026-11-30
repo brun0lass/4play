@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { Ban, CircleDollarSign, HandCoins, PackageCheck, Pencil, Plus, Send, Trash2, Truck } from 'lucide-react'
+import { Ban, CircleDollarSign, FileText, HandCoins, PackageCheck, Pencil, Plus, Send, Trash2, Truck } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router'
 
 import { fetchPaymentMethods } from '@/api/finance'
 import {
@@ -469,6 +470,7 @@ const EditDialog = ({
 }) => {
   const refresh = useRefresh(orderId)
   const toast = useToast()
+  const navigate = useNavigate()
   const { can } = useAuth()
   const [rows, setRows] = useState<EditLine[]>([])
   const [adding, setAdding] = useState(false)
@@ -587,6 +589,20 @@ const EditDialog = ({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+          {/* O orçamento do pedido para mandar ao cliente (o sócio, 30/11): com o que mudou, grava antes. */}
+          <Button
+            variant="outline"
+            icon={<FileText className="h-4 w-4" />}
+            busy={m.isPending}
+            disabled={(linesChanged || freightChanged) && !valid}
+            onClick={() => {
+              const pdf = `/pedidos/${orderId}/orcamento`
+              if (linesChanged || freightChanged) m.mutate(undefined, { onSuccess: () => void navigate(pdf) })
+              else void navigate(pdf)
+            }}
+          >
+            {linesChanged || freightChanged ? 'Salvar e ver o orçamento' : 'Orçamento em PDF'}
+          </Button>
           <Button variant="lime" busy={m.isPending} disabled={!valid} onClick={() => m.mutate()}>Salvar itens</Button>
         </>
       }

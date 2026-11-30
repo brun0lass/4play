@@ -1327,6 +1327,8 @@ export const ProductImageImportOutcomeSchema = z.enum([
   'unknown_code',
   /** O produto já tem foto. Importar por cima apagaria a escolha de alguém. */
   'already_has_photo',
+  /** F602: trocou a foto da peça; a antiga fica guardada 90 dias. */
+  'replaced',
   /** Os bytes não são uma imagem que o sistema consiga ler. */
   'unreadable',
   /** Maior que o limite de uma foto avulsa. */

@@ -86,6 +86,7 @@ export const OrderCard = ({
   moving,
   draggable,
   compact = false,
+  mockup = true,
 }: {
   order: Order
   /** A leva que este card mostra, no pedido dividido (F230). Sem ela, o pedido inteiro. */
@@ -95,6 +96,8 @@ export const OrderCard = ({
   draggable?: boolean
   /** Só número, cliente, prazo e peças. */
   compact?: boolean
+  /** A miniatura do mock da arte, quando o pedido tem imagem (o sócio, 30/11). */
+  mockup?: boolean
 }) => {
   const split = order.batches.length > 0 && part !== undefined
   const stage = part?.stage ?? order.stage
@@ -126,26 +129,47 @@ export const OrderCard = ({
         <span className="absolute inset-y-3 left-0 w-1 rounded-r bg-red-600" />
       )}
       <Link to={`/pedidos/${order.id}`} className="block">
-        <div className="flex items-start justify-between gap-2">
-          <span className="display text-lg">{orderRef(order)}</span>
-          {split ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold text-lime uppercase">
-              <Layers className="h-3 w-3" aria-hidden /> {partLabel(part)}
-            </span>
-          ) : (
-            seeMoney && (
-              <span className="text-xs font-bold text-muted">
-                {money(totalWithFreight(order))}
-              </span>
-            )
+        <div className="flex items-start gap-2.5">
+          {/* O mock da arte, como no quadro que o sócio mostrou (30/11): a imagem mais nova do pedido. */}
+          {mockup && order.mockThumbUrl && (
+            <img
+              src={order.mockThumbUrl}
+              alt={`Mock da arte do pedido ${orderRef(order)}`}
+              loading="lazy"
+              draggable={false}
+              // A imagem que não carrega some, em vez de ficar quebrada no card.
+              onError={(event) => {
+                event.currentTarget.style.display = 'none'
+              }}
+              className={clsx(
+                'shrink-0 rounded-xl border border-line bg-white object-contain',
+                compact ? 'h-11 w-11' : 'h-16 w-16'
+              )}
+            />
           )}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <span className="display text-lg">{orderRef(order)}</span>
+              {split ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-ink px-2 py-0.5 text-[10px] font-extrabold text-lime uppercase">
+                  <Layers className="h-3 w-3" aria-hidden /> {partLabel(part)}
+                </span>
+              ) : (
+                seeMoney && (
+                  <span className="text-xs font-bold text-muted">
+                    {money(totalWithFreight(order))}
+                  </span>
+                )
+              )}
+            </div>
+            <p className="mt-0.5 line-clamp-2 text-sm leading-snug font-bold">
+              {order.customerName}
+            </p>
+            {orderCity(order) && (
+              <p className="text-[11px] text-muted">{orderCity(order)}</p>
+            )}
+          </div>
         </div>
-        <p className="mt-0.5 line-clamp-2 text-sm leading-snug font-bold">
-          {order.customerName}
-        </p>
-        {orderCity(order) && (
-          <p className="text-[11px] text-muted">{orderCity(order)}</p>
-        )}
 
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           <DispatchChip order={order} />

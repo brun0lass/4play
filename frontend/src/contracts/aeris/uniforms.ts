@@ -490,6 +490,11 @@ export const ProductionOrderSummary = z.object({
     .default([]),
   /** Ocorrências abertas do pedido: refazer e problemas (F234). */
   openIncidents: z.number().int().default(0),
+  /**
+   * A miniatura da imagem mais nova do pedido — o mock da arte, como na
+   * ficha (F605). Nula sem imagem. O card do quadro mostra.
+   */
+  mockThumbUrl: z.string().nullable().default(null),
 })
 
 export type ProductionOrderSummaryType = z.infer<typeof ProductionOrderSummary>
@@ -1843,6 +1848,11 @@ const QuoteFields = z.object({
     .max(365, 'A validade é de no máximo 365 dias.')
     .default(30),
   customerName: z.string().trim().min(2, 'Diga o nome do cliente.').max(200),
+  /**
+   * O CPF ou o CNPJ (F604), como a pessoa digita: o servidor tira a
+   * pontuação e confere os dígitos. Vazio é sem documento.
+   */
+  customerDocument: optionalText(20),
   customerAddress: optionalText(300),
   /** O "Cidade/Estado/CEP" do papel: uma linha só. */
   customerCity: optionalText(200),
@@ -1895,6 +1905,8 @@ export const QuoteSummary = z.object({
   /** A data do orçamento mais os dias de validade. */
   validUntil: z.string(),
   customerName: z.string(),
+  /** CPF (11 dígitos) ou CNPJ (14), sem pontuação (F604). */
+  customerDocument: z.string().nullable().default(null),
   customerAddress: z.string().nullable(),
   customerCity: z.string().nullable(),
   customerPhone: z.string().nullable(),

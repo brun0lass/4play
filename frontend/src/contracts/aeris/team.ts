@@ -230,6 +230,15 @@ export const MemberResponse = z.object({
 
 export type MemberResponse = z.infer<typeof MemberResponse>
 
+/** F596: trocar a senha de alguém pede a senha da loja (cadeado). */
+export const ResetMemberPasswordRequest = z
+  .object({ authorisationId: z.uuid().optional() })
+  .default({})
+
+export type ResetMemberPasswordRequest = z.input<
+  typeof ResetMemberPasswordRequest
+>
+
 export const ResetMemberPasswordResponse = z.object({
   member: TeamMemberSummary,
   /** One-time, same rule as `AddMemberResponse.temporaryPassword`. */

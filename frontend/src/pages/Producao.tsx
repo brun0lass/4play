@@ -380,6 +380,7 @@ const Board = () => {
                         order={part.order}
                         part={part}
                         compact={prefs.compact}
+                        mockup={prefs.mockups}
                         draggable
                         moving={mover.isMoving(part.order.id)}
                         onAdvance={(to) => mover.requestMove(part.order, to, part.batch)}
@@ -447,6 +448,10 @@ const Board = () => {
         <label className="flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" className="h-4 w-4 accent-ink" checked={prefs.compact} onChange={(e) => update({ compact: e.target.checked })} />
           Cards compactos (cabem mais pedidos na tela)
+        </label>
+        <label className="mt-2 flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" className="h-4 w-4 accent-ink" checked={prefs.mockups} onChange={(e) => update({ mockups: e.target.checked })} />
+          Mostrar o mockup do pedido no card
         </label>
       </Modal>
     </div>

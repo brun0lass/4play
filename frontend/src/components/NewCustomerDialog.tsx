@@ -8,6 +8,7 @@ import { useToast } from '@/components/Toast'
 import { Button, ErrorBox, Modal } from '@/components/ui'
 import { UF_VALUES } from '@/contracts/aeris/party.ts'
 import { cepDigits, formatCep, lookupCep, mergeCep, type CepAddress } from '@/lib/cep'
+import { documentKind, formatDocument } from '@/lib/document'
 import { errorMessage } from '@/lib/http'
 
 /**
@@ -36,12 +37,15 @@ const EMPTY = {
 export const NewCustomerDialog = ({
   open,
   initialName = '',
+  initial,
   role = 'customer',
   onClose,
   onCreated,
 }: {
   open: boolean
   initialName?: string
+  /** O que o orçamento já sabe do cliente (F465/F604): documento, telefone e e-mail. */
+  initial?: { readonly document: string | null; readonly phone: string | null; readonly email: string | null }
   /** Fornecedor: quem a 4Play paga (tecido, tinta, aluguel). */
   role?: 'customer' | 'supplier'
   onClose: () => void
@@ -58,15 +62,26 @@ export const NewCustomerDialog = ({
   const ufTouched = useRef(false)
   const numberRef = useRef<HTMLInputElement>(null)
 
+  const initialDocument = initial?.document ?? ''
+  const initialPhone = initial?.phone ?? ''
+  const initialEmail = initial?.email ?? ''
   useEffect(() => {
     if (open) {
-      setForm({ ...EMPTY, name: initialName })
-      setMore(false)
+      setForm({
+        ...EMPTY,
+        name: initialName,
+        // O CPF diz que é pessoa; sem documento, fica a empresa de sempre.
+        kind: documentKind(initialDocument) === 'cpf' ? 'person' : EMPTY.kind,
+        document: formatDocument(initialDocument),
+        whatsapp: initialPhone,
+        email: initialEmail,
+      })
+      setMore(initialDocument !== '')
       setCepState('idle')
       lastLookup.current = null
       ufTouched.current = false
     }
-  }, [open, initialName])
+  }, [open, initialName, initialDocument, initialPhone, initialEmail])
 
   // CEP completo → busca o endereço e preenche o que estiver vazio.
   useEffect(() => {

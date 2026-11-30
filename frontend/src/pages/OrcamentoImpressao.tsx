@@ -4,6 +4,7 @@ import { useParams } from 'react-router'
 import { Logo } from '@/components/Logo'
 import { ErrorBox, Spinner } from '@/components/ui'
 import type { QuoteSummaryType } from '@/contracts/aeris/uniforms.ts'
+import { documentLabel, formatDocument } from '@/lib/document'
 import { int, money } from '@/lib/format'
 import { errorMessage } from '@/lib/http'
 import { useQuote } from '@/lib/queries'
@@ -42,7 +43,28 @@ const TotalLine = ({ label, value }: { label: string; value: string }) => (
   </div>
 )
 
-export const QuoteSheet = ({ quote }: { quote: QuoteSummaryType }) => (
+/**
+ * O que vai no papel. O orçamento salvo e o do pedido (o sócio, 30/11: "da
+ * para colocar o orçamento para imprimir ou PDF para mandar?" na tela de
+ * editar os itens) usam a mesma folha.
+ */
+export type QuoteSheetData = Omit<
+  QuoteSummaryType,
+  'id' | 'number' | 'order' | 'validDays' | 'validUntil' | 'createdByName' | 'createdAt' | 'version'
+> & {
+  /** "Nº 12" no orçamento, "Pedido #177" no do pedido. */
+  readonly reference: string
+  /** Nulos: o papel não fala de validade (o do pedido já fechado). */
+  readonly validDays: number | null
+  readonly validUntil: string | null
+}
+
+export const quoteSheetData = (quote: QuoteSummaryType): QuoteSheetData => ({
+  ...quote,
+  reference: `Nº ${int(quote.number)}`,
+})
+
+export const QuoteSheet = ({ quote }: { quote: QuoteSheetData }) => (
   <article className="mx-auto flex w-[190mm] flex-col gap-3 text-ink">
     <header className="brush-bg flex items-center justify-between gap-6 rounded-2xl px-6 py-5 text-white">
       <div className="min-w-0">
@@ -56,11 +78,13 @@ export const QuoteSheet = ({ quote }: { quote: QuoteSummaryType }) => (
       <div className="shrink-0 text-right">
         <h1 className="display text-4xl text-lime">Orçamento</h1>
         <p className="mt-2 text-xs font-bold">
-          Nº {int(quote.number)} · {fullDate(quote.date)}
+          {quote.reference} · {fullDate(quote.date)}
         </p>
-        <p className="mt-1 text-[10px] text-white/80">
-          Válido por {int(quote.validDays)} {quote.validDays === 1 ? 'dia' : 'dias'}, até {fullDate(quote.validUntil)}
-        </p>
+        {quote.validDays !== null && quote.validUntil !== null && (
+          <p className="mt-1 text-[10px] text-white/80">
+            Válido por {int(quote.validDays)} {quote.validDays === 1 ? 'dia' : 'dias'}, até {fullDate(quote.validUntil)}
+          </p>
+        )}
       </div>
     </header>
 
@@ -70,6 +94,7 @@ export const QuoteSheet = ({ quote }: { quote: QuoteSummaryType }) => (
           <dt className="text-[9px] font-extrabold tracking-wider text-ink/60 uppercase">Cliente</dt>
           <dd className="display mt-1 text-base break-words">{quote.customerName}</dd>
         </div>
+        <Fact label={documentLabel(quote.customerDocument)}>{formatDocument(quote.customerDocument)}</Fact>
         <Fact label="Endereço">{quote.customerAddress}</Fact>
         <Fact label="Cidade/Estado/CEP">{quote.customerCity}</Fact>
         <Fact label="Contato/Telefone">{quote.customerPhone}</Fact>
@@ -157,7 +182,7 @@ export const OrcamentoImpressaoPage = () => {
       {/* A folha tem tamanho de papel: no celular ela rola de lado em vez de se espremer. */}
       {quote.data && (
         <div className="scroll-thin overflow-x-auto print:overflow-visible">
-          <QuoteSheet quote={quote.data} />
+          <QuoteSheet quote={quoteSheetData(quote.data)} />
         </div>
       )}
     </div>

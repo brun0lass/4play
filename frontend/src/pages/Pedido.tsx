@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { AlertTriangle, ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, FileSpreadsheet, Grid3x3, Headset, History, Layers, Palette, Printer, Repeat2, Save } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Grid3x3, Headset, History, Layers, Palette, Printer, Repeat2, Save } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
@@ -287,6 +287,15 @@ const Pedido = () => {
           >
             <Printer className="h-4 w-4" /> Imprimir ficha
           </Link>
+          {/* O orçamento do pedido para mandar ao cliente (o sócio, 30/11): tem preço. */}
+          {access.seeMoney && (
+            <Link
+              to={`/pedidos/${order.id}/orcamento`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 px-4 py-2 text-xs font-bold text-white/80 hover:border-white/50 hover:text-white"
+            >
+              <FileText className="h-4 w-4" /> Orçamento em PDF
+            </Link>
+          )}
           {/* O designer marca no Excel o que já fez (o sócio, 18/11). */}
           {(grade.length > 0 || personalization.length > 0) && (
             <button

@@ -24,6 +24,7 @@ import { EstoquePage } from '@/pages/RolosEstoque'
 import { CostureirasPage } from '@/pages/Costureiras'
 import { LinksPage } from '@/pages/Links'
 import { OrcamentoImpressaoPage } from '@/pages/OrcamentoImpressao'
+import { OrcamentoPedidoPage } from '@/pages/OrcamentoPedido'
 import { OrcamentosPage } from '@/pages/Orcamentos'
 import { OcorrenciasPage } from '@/pages/Ocorrencias'
 import { DiarioPage } from '@/pages/Diario'
@@ -112,6 +113,17 @@ const App = () => (
       element={
         <RequireSession>
           <FichaImpressaoPage />
+        </RequireSession>
+      }
+    />
+    {/* O orçamento do pedido, para mandar ao cliente: tem preço, é de quem vê dinheiro. */}
+    <Route
+      path="/pedidos/:id/orcamento"
+      element={
+        <RequireSession>
+          <Guard allow={(a) => a.seeMoney}>
+            <OrcamentoPedidoPage />
+          </Guard>
         </RequireSession>
       }
     />

@@ -19,6 +19,7 @@ import {
 import { todayLocal } from '@/components/catalog/StoreFields'
 import { ProductPicker, type PickedProduct } from '@/components/ProductPicker'
 import { Button, Empty, ErrorBox, Modal, PageHeader, Spinner } from '@/components/ui'
+import { documentKind, formatDocument } from '@/lib/document'
 import { day, decimalToInput, int, money, toDecimal } from '@/lib/format'
 import { errorMessage } from '@/lib/http'
 import { priceAt } from '@/lib/intake-offer'
@@ -418,6 +419,7 @@ const QuoteDialog = ({
   const [date, setDate] = useState('')
   const [validDays, setValidDays] = useState('30')
   const [name, setName] = useState('')
+  const [customerDocument, setCustomerDocument] = useState('')
   const [address, setAddress] = useState('')
   const [city, setCity] = useState('')
   const [phone, setPhone] = useState('')
@@ -440,6 +442,7 @@ const QuoteDialog = ({
     setDate(quote?.date ?? todayLocal())
     setValidDays(String(quote?.validDays ?? 30))
     setName(quote?.customerName ?? '')
+    setCustomerDocument(formatDocument(quote?.customerDocument))
     setAddress(quote?.customerAddress ?? '')
     setCity(quote?.customerCity ?? '')
     setPhone(quote?.customerPhone ?? '')
@@ -486,7 +489,10 @@ const QuoteDialog = ({
   )
   const moneyIssue = (other !== '' && toDecimal(other) === null) || (freight !== '' && toDecimal(freight) === null)
   const daysIssue = !(Number(validDays) >= 1 && Number(validDays) <= 365)
-  const ready = name.trim().length >= 2 && date !== '' && !daysIssue && filled.length > 0 && !lineIssue && !moneyIssue
+  // O CPF/CNPJ é opcional (o sócio, 30/11: "tem cliente que pede"); escrito, tem de conferir.
+  const documentIssue = customerDocument.trim() !== '' && documentKind(customerDocument) === null
+  const ready =
+    name.trim().length >= 2 && date !== '' && !daysIssue && filled.length > 0 && !lineIssue && !moneyIssue && !documentIssue
   const subtotal = filled.reduce((sum, line) => sum + lineCents(line), 0)
   const total = subtotal + cents(other) + cents(freight)
 
@@ -496,6 +502,7 @@ const QuoteDialog = ({
         date,
         validDays: Number(validDays),
         customerName: name,
+        customerDocument,
         customerAddress: address,
         customerCity: city,
         customerPhone: phone,
@@ -579,6 +586,7 @@ const QuoteDialog = ({
                     type="button"
                     onClick={() => {
                       setName(party.tradeName ?? party.legalName)
+                      setCustomerDocument(formatDocument(party.document))
                       setPhone(party.mainPhone ?? '')
                       setEmail(party.mainEmail ?? '')
                       setSearch('')
@@ -596,17 +604,33 @@ const QuoteDialog = ({
             <Field label="Nome *">
               <input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} className="field" />
             </Field>
+            <Field label="CPF/CNPJ">
+              <input
+                value={customerDocument}
+                onChange={(e) => setCustomerDocument(e.target.value)}
+                onBlur={() => setCustomerDocument((typed) => formatDocument(typed))}
+                maxLength={20}
+                placeholder="Se o cliente pedir"
+                aria-invalid={documentIssue}
+                className={documentIssue ? 'field border-red-400' : 'field'}
+              />
+              {documentIssue && (
+                <span className="mt-1 block text-[11px] font-semibold text-red-700">
+                  Não confere. Confira os números (ou deixe em branco).
+                </span>
+              )}
+            </Field>
             <Field label="Contato/Telefone">
               <input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} inputMode="tel" className="field" />
             </Field>
             <Field label="Email">
               <input value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} inputMode="email" className="field" />
             </Field>
+            <Field label="Endereço">
+              <input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} className="field" />
+            </Field>
             <Field label="Cidade/Estado/CEP">
               <input value={city} onChange={(e) => setCity(e.target.value)} maxLength={200} className="field" />
-            </Field>
-            <Field label="Endereço" wide>
-              <input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} className="field" />
             </Field>
           </div>
         </section>

@@ -13,10 +13,12 @@ export type BoardPrefs = {
   hidden: Stage[]
   collapseEmpty: boolean
   compact: boolean
+  /** A miniatura do mock da arte no card (o sócio, 30/11). Ligada de saída. */
+  mockups: boolean
 }
 
 const KEY = '4play.quadro'
-const DEFAULT: BoardPrefs = { hidden: [], collapseEmpty: false, compact: false }
+const DEFAULT: BoardPrefs = { hidden: [], collapseEmpty: false, compact: false, mockups: true }
 
 const read = (): BoardPrefs => {
   try {

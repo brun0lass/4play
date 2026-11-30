@@ -153,10 +153,11 @@ export const useIntake = (id: string | null) =>
     enabled: id !== null,
   })
 
-export const useQuotes = () =>
+export const useQuotes = (enabled = true) =>
   useQuery({
     queryKey: keys.quotes,
     queryFn: ({ signal }) => fetchQuotes(signal),
+    enabled,
   })
 
 export const useQuote = (id: string) =>

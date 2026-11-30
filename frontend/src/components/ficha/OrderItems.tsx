@@ -11,7 +11,7 @@ import { Button } from '@/components/ui'
 import type { ProductionOrderResponseType } from '@/contracts/aeris/uniforms.ts'
 import { int, money } from '@/lib/format'
 import { missingOptions, uncoveredPieces, type Uncovered } from '@/lib/grade-coverage'
-import { quantityGaps, type QuantityGap } from '@/lib/grade-quantity'
+import { gradeCheck, type Counted as LooseCount, type QuantityGap } from '@/lib/grade-quantity'
 
 type Order = ProductionOrderResponseType['order']
 type Counted = { readonly piece: string; readonly quantity: number }
@@ -53,7 +53,7 @@ export const OrderItems = ({
   const items = order.lines.filter((line) => !line.freight)
   const freight = order.lines.find((line) => line.freight)
   const ordered = items.reduce((sum, line) => sum + qty(line.quantity), 0)
-  const { missing, groups, gaps } = useMissingPieces(items, counted, order.fabricId)
+  const { missing, groups, gaps, unclaimed, unclaimedTo } = useMissingPieces(items, counted, order.fabricId)
   const [open, setOpen] = useState(false)
   const [gapsOpen, setGapsOpen] = useState(false)
 
@@ -120,6 +120,7 @@ export const OrderItems = ({
       )}
       {missing.length > 0 && <MissingLine missing={missing} canAdd={canAdd} onResolve={() => setOpen(true)} />}
       {gaps.length > 0 && <GapLine gaps={gaps} canAdd={canAdd} onResolve={() => setGapsOpen(true)} />}
+      {unclaimed.length > 0 && <UnclaimedLine unclaimed={unclaimed} to={unclaimedTo} />}
       <p className="mt-3 rounded-xl bg-paper px-3 py-2 text-xs font-semibold text-ink/80">
         Na grade: <strong>{int(gradePieces)}</strong> · Personalizados: <strong>{int(personalizedPieces)}</strong> · Total
         montado: <strong>{int(gradePieces + personalizedPieces)}</strong>
@@ -186,6 +187,21 @@ const GapLine = ({
   </div>
 )
 
+/**
+ * A peça da grade que nenhum produto da loja reconhece (F603 do Aeris): a
+ * "CAMISA INFANTIL MASC" do #177. Ela conta no total montado; aqui diz em que
+ * item entrou, ou que não se sabe.
+ */
+const UnclaimedLine = ({ unclaimed, to }: { unclaimed: readonly LooseCount[]; to: string | null }) => (
+  <p className="mt-3 rounded-xl bg-paper px-3 py-2 text-xs text-ink/80">
+    <strong>Peça sem produto na grade:</strong>{' '}
+    {unclaimed.map((entry) => `${entry.piece} (${int(entry.quantity)})`).join(', ')}.{' '}
+    {to === null
+      ? 'Ela conta no total, mas o sistema não sabe de que item é. Para a conta por item ficar certa, troque pela peça da lista.'
+      : `Como o pedido só tem ${to}, ela conta em ${to}.`}
+  </p>
+)
+
 const DISMISSED_KEY = (orderId: string, kind: string) =>
   kind === 'peca' ? `4play.grade-fora-dos-itens.${orderId}` : `4play.grade-quantidade.${orderId}`
 
@@ -214,7 +230,7 @@ const useMissingPieces = (lines: Order['lines'], counted: readonly Counted[], fa
     queryFn: ({ signal }) => fetchPersonalizationTypes(signal),
     staleTime: 5 * 60_000,
   })
-  if (!pieces.data || !charts.data || !types.data) return { missing: [], groups: [], gaps: [] }
+  if (!pieces.data || !charts.data || !types.data) return { missing: [], groups: [], gaps: [], unclaimed: [], unclaimedTo: null }
   const missing =
     uncoveredPieces({
       lines,
@@ -223,9 +239,12 @@ const useMissingPieces = (lines: Order['lines'], counted: readonly Counted[], fa
       services: types.data.map((type) => type.name),
       counted,
     }) ?? []
+  const check = gradeCheck({ lines, pieces: pieces.data, charts: charts.data, counted })
   return {
     missing,
     groups: missingOptions({ missing, pieces: pieces.data, charts: charts.data, fabricId }),
-    gaps: quantityGaps({ lines, pieces: pieces.data, charts: charts.data, counted }),
+    gaps: check.gaps,
+    unclaimed: check.unclaimed,
+    unclaimedTo: check.unclaimedTo,
   }
 }

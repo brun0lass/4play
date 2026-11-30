@@ -131,8 +131,8 @@ export const NewOrderWizard = ({
     setQuoteLine(null)
     setUsedQuoteLines([])
     if (quote) {
-      // Do orçamento: o nome para achar o cliente, o frete e de onde veio.
-      setSearch(quote.customerName)
+      // Do orçamento: o CPF/CNPJ (F604) ou o nome para achar o cliente, o frete e de onde veio.
+      setSearch(quote.customerDocument ?? quote.customerName)
       setFreight(Number(quote.freightAmount) > 0 ? decimalToInput(quote.freightAmount) : '')
       setNotes([`Do orçamento nº ${String(quote.number)}`, quote.project].filter(Boolean).join(' — '))
       if (quote.salespersonName) {
@@ -144,6 +144,9 @@ export const NewOrderWizard = ({
   }, [open, session?.user.id, quote?.id])
 
   const deferred = useDeferredValue(search.trim())
+  // Do orçamento com CPF/CNPJ (F604), a busca é pelo documento; o cliente novo leva o nome.
+  const byQuoteDocument = !!quote?.customerDocument && search.trim() === quote.customerDocument
+  const newCustomerName = byQuoteDocument ? quote.customerName : search.trim()
   const customers = useQuery({
     queryKey: ['customers', deferred, 1],
     queryFn: ({ signal }) =>
@@ -397,7 +400,7 @@ export const NewOrderWizard = ({
                   ))}
                   {customers.isSuccess && customers.data.items.length === 0 && (
                     <li className="px-3 py-3 text-sm text-muted">
-                      Ninguém com esse nome.
+                      {byQuoteDocument ? 'Ninguém com esse CPF/CNPJ.' : 'Ninguém com esse nome.'}
                     </li>
                   )}
                 </ul>
@@ -407,7 +410,7 @@ export const NewOrderWizard = ({
                   className="mt-3 flex w-full items-center gap-2 rounded-2xl border-2 border-dashed border-ink/30 px-4 py-3 text-sm font-bold hover:border-ink hover:bg-lime-50"
                 >
                   <UserPlus className="h-5 w-5" /> Cliente novo
-                  {search.trim() ? `: cadastrar “${search.trim()}”` : ''}
+                  {newCustomerName ? `: cadastrar “${newCustomerName}”` : ''}
                 </button>
               </>
             )}
@@ -786,7 +789,12 @@ export const NewOrderWizard = ({
 
       <NewCustomerDialog
         open={open && newCustomer}
-        initialName={search.trim()}
+        initialName={newCustomerName}
+        initial={
+          quote
+            ? { document: quote.customerDocument, phone: quote.customerPhone, email: quote.customerEmail }
+            : undefined
+        }
         onClose={() => setNewCustomer(false)}
         onCreated={(party) =>
           setCustomer({

@@ -158,6 +158,11 @@ export type CompanyResponse = z.infer<typeof CompanyResponse>
  */
 export const UpdateCompanyRequest = z.object({
   version: z.number().int().nonnegative(),
+  /**
+   * F596: a autorização da senha da loja, quando muda o que tem cadeado (a
+   * razão social e "controla estoque").
+   */
+  authorisationId: z.uuid().optional(),
   legalName: z.string().trim().min(2).max(200).optional(),
   tradeName: optional(200),
   salesFlow: z
@@ -223,3 +228,20 @@ export const BranchQuery = z.object({
 })
 
 export type BranchQuery = z.infer<typeof BranchQuery>
+
+/**
+ * As funções ligadas desta conta, e desde quando — F596 (canvas
+ * "Configuracao-Loja", "Funções ligadas"). Só leitura: quem liga é a Aeris.
+ */
+export const TenantFeaturesResponse = z.object({
+  features: z.array(
+    z.object({
+      key: z.string(),
+      label: z.string(),
+      description: z.string(),
+      enabledAt: z.string(),
+    })
+  ),
+})
+
+export type TenantFeaturesResponse = z.infer<typeof TenantFeaturesResponse>

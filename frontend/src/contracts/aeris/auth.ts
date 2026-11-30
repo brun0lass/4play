@@ -261,7 +261,13 @@ export const AuthorizeRequest = z.object({
   password: z.string().min(1).max(256),
   /** A permissão exercida, no vocabulário de `@aeris/permissions`. */
   action: z.string().trim().min(1).max(80),
-  targetType: z.enum(['sales_document', 'cash_session', 'party', 'exchange']),
+  targetType: z.enum([
+    'sales_document',
+    'cash_session',
+    'party',
+    'exchange',
+    'tenant',
+  ]),
   targetId: z.string().min(1),
   /** Obrigatório: um cancelamento sem motivo é um que ninguém defende depois. */
   reason: z.string().trim().min(3).max(500),
@@ -316,6 +322,8 @@ export type CancelCodeStatus = z.infer<typeof CancelCodeStatus>
 /** `null` tira a senha: o cancelamento volta a pedir o gerente. */
 export const SetCancelCodeRequest = z.object({
   code: z.string().trim().min(4).max(64).nullable(),
+  /** F596: trocar ou tirar a senha que já existe pede a senha (cadeado). */
+  authorisationId: z.uuid().optional(),
 })
 
 export type SetCancelCodeRequest = z.infer<typeof SetCancelCodeRequest>
@@ -336,8 +344,18 @@ export const AuthorizeWithCodeRequest = z.object({
     'exchange.repeat_return',
     'exchange.credit.adjust',
     'finance.credit.manage',
+    // F596: o cadeado dos ajustes da loja.
+    'organization.write',
+    'identity.user.write',
+    'communication.bot.manage',
   ]),
-  targetType: z.enum(['sales_document', 'cash_session', 'party', 'exchange']),
+  targetType: z.enum([
+    'sales_document',
+    'cash_session',
+    'party',
+    'exchange',
+    'tenant',
+  ]),
   targetId: z.string().min(1),
   reason: z.string().trim().min(3).max(500),
   /** O que está sendo aprovado, como no `AuthorizeRequest` (F148). */
