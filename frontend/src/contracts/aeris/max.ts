@@ -151,6 +151,27 @@ export const MaxSpendResponse = z.object({
 })
 export type MaxSpendResponse = z.infer<typeof MaxSpendResponse>
 
+/**
+ * As conversas do MAX e o que viraram (F516). "Resolveu sozinho" = ninguém
+ * da loja escreveu na conversa (decisão do dono, 28/11).
+ */
+export const MaxSummaryQuery = z.object({
+  days: z.coerce.number().int().min(1).max(92).default(30),
+})
+export type MaxSummaryQuery = z.input<typeof MaxSummaryQuery>
+
+export const MaxSummaryResponse = z.object({
+  conversations: z.number().int(),
+  alone: z.number().int(),
+  storeJoined: z.number().int(),
+  askedAndUnanswered: z.number().int(),
+  orders: z.number().int(),
+  ordersAmount: z.string(),
+  cancelledOrders: z.number().int(),
+  acceptMedianMinutes: z.number().int().nullable(),
+})
+export type MaxSummaryResponse = z.infer<typeof MaxSummaryResponse>
+
 /** O usuário MAX (F437): existe? o token está ativo? quando agiu por último? */
 export const MaxAgentResponse = z.object({
   agent: z
@@ -231,6 +252,10 @@ export const MaxHandoffsResponse = z.object({
       reason: z.string().nullable(),
       since: z.iso.datetime({ offset: true }),
       mine: z.boolean(),
+      /** F555: orçamentos e pedidos abertos do cliente, e o total deles. */
+      openQuotes: z.number().int().nonnegative().optional(),
+      openOrders: z.number().int().nonnegative().optional(),
+      openTotal: z.string().optional(),
     })
   ),
 })

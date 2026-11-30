@@ -3,18 +3,25 @@ import type { z } from 'zod'
 import { CashSessionList } from '@/contracts/aeris/cash.ts'
 import {
   AgeingResponse,
+  CostCenterListResponse,
+  CostCenterResponse,
+  CreateCostCenterRequest,
   CreateFinanceEntryRequest,
+  FinanceAgendaResponse,
   FinanceBalanceResponse,
+  FinanceClosingResponse,
   FinanceEntriesResponse,
   FinanceEntryListResponse,
   FinanceEntryResponse,
   ReverseSettlementRequest,
   SetOpeningBalanceRequest,
+  SetEntryCostCenterRequest,
   SettleFinanceEntryRequest,
+  UpdateCostCenterRequest,
 } from '@/contracts/aeris/finance.ts'
 import { PaymentMethodList } from '@/contracts/aeris/payments.ts'
 import { SalesDocumentList } from '@/contracts/aeris/sales.ts'
-import type { ProductionOrderSummaryType } from '@/contracts/aeris/uniforms.ts'
+import { UniformProductionMonthsResponse, type ProductionOrderSummaryType } from '@/contracts/aeris/uniforms.ts'
 import { fetchQueue } from '@/api/uniforms'
 import { qs, request } from '@/lib/http'
 import { totalWithFreight } from '@/lib/uniforms'
@@ -35,6 +42,12 @@ export type EntryDetail = z.infer<typeof FinanceEntryResponse>['entry']
 export type Ageing = z.infer<typeof AgeingResponse>
 export type PaymentMethod = z.infer<typeof PaymentMethodList>['methods'][number]
 export type Balance = z.infer<typeof FinanceBalanceResponse>
+export type CostCenter = z.infer<typeof CostCenterListResponse>['items'][number]
+export type CostCenterKind = CostCenter['kind']
+export type Agenda = z.infer<typeof FinanceAgendaResponse>
+export type ClosingMonth = z.infer<typeof FinanceClosingResponse>['months'][number]
+export type ClosingLine = ClosingMonth['outflowLines'][number]
+export type ProductionMonth = z.infer<typeof UniformProductionMonthsResponse>['months'][number]
 
 export const fetchAgeing = async (direction: Direction, signal?: AbortSignal): Promise<Ageing> =>
   AgeingResponse.parse(await request(`/api/v1/finance/ageing${qs({ direction })}`, { signal }))
@@ -55,6 +68,8 @@ export const fetchEntries = async (
     settledFrom?: string
     settledTo?: string
     sort?: 'due_at' | 'settled_at'
+    /** Só deste centro de custo; `none` = sem centro (F594). */
+    costCenterId?: string
   },
   signal?: AbortSignal
 ): Promise<EntryPage> =>
@@ -229,3 +244,43 @@ export const fetchBilled = async (from: Date, to: Date, signal?: AbortSignal): P
     count: confirmed.total + fulfilled.total + completed.total + sales.total,
   }
 }
+
+// ---------------------------------------------------------------------------
+// Centros de custo, o painel e o fechamento (F594/F595 do Aeris)
+// ---------------------------------------------------------------------------
+
+/** Os centros de custo da conta (arquivados no fim). */
+export const fetchCostCenters = async (signal?: AbortSignal): Promise<CostCenter[]> =>
+  CostCenterListResponse.parse(await request('/api/v1/finance/cost-centers', { signal })).items
+
+export const createCostCenter = async (input: z.input<typeof CreateCostCenterRequest>): Promise<CostCenter> =>
+  CostCenterResponse.parse(
+    await request('/api/v1/finance/cost-centers', { method: 'POST', body: CreateCostCenterRequest.parse(input) })
+  ).center
+
+export const updateCostCenter = async (id: string, input: z.input<typeof UpdateCostCenterRequest>): Promise<CostCenter> =>
+  CostCenterResponse.parse(
+    await request(`/api/v1/finance/cost-centers/${id}`, { method: 'PATCH', body: UpdateCostCenterRequest.parse(input) })
+  ).center
+
+/** Troca o centro de um título (aberto ou quitado), com a versão que a tela leu. */
+export const setEntryCostCenter = async (id: string, input: z.input<typeof SetEntryCostCenterRequest>): Promise<void> => {
+  await request(`/api/v1/finance/entries/${id}/cost-center`, {
+    method: 'PUT',
+    body: SetEntryCostCenterRequest.parse(input),
+  })
+}
+
+/** O painel: vencido, hoje, até domingo e até o fim do mês — a pagar e a receber. */
+export const fetchAgenda = async (signal?: AbortSignal): Promise<Agenda> =>
+  FinanceAgendaResponse.parse(await request('/api/v1/finance/agenda', { signal }))
+
+/** O fechamento de cada mês de `from` a `to` (`AAAA-MM`), pelo caixa. */
+export const fetchClosing = async (from: string, to: string, signal?: AbortSignal): Promise<ClosingMonth[]> =>
+  FinanceClosingResponse.parse(await request(`/api/v1/finance/closing${qs({ from, to })}`, { signal })).months
+
+/** O que saiu da fábrica em cada mês: pedidos, peças e valor (só os meses com pedido). */
+export const fetchProductionMonths = async (from: string, to: string, signal?: AbortSignal): Promise<ProductionMonth[]> =>
+  UniformProductionMonthsResponse.parse(
+    await request(`/api/v1/uniforms/production/months${qs({ from, to })}`, { signal })
+  ).months

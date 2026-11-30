@@ -185,6 +185,10 @@ export const PartySummary = z.object({
   /** O vendedor do cliente — a carteira (F210). */
   salespersonUserId: z.string().nullable().optional(),
   salespersonName: z.string().nullable().optional(),
+  /** Com `include=receivable` e `finance.read` (F489): o fiado em aberto. */
+  receivableOutstanding: z.string().optional(),
+  /** Quanto do fiado em aberto já venceu. */
+  receivableOverdue: z.string().optional(),
 })
 
 export type PartySummary = z.infer<typeof PartySummary>
@@ -238,6 +242,8 @@ export const PartyListQuery = z.object({
   city: z.string().trim().max(120).optional(),
   /** A carteira (F210): o id de um vendedor, ou `none` para quem está sem. */
   salesperson: z.union([z.uuid(), z.literal('none')]).optional(),
+  /** O recorte da tela de Clientes (F489). */
+  segment: z.enum(['voucher', 'owing', 'idle']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   /**
@@ -275,7 +281,7 @@ export const PartyListQuery = z.object({
     .transform((value) =>
       value === undefined ? [] : value.split(',').map((part) => part.trim())
     )
-    .pipe(z.array(z.enum(['credit', 'voucher', 'activity']))),
+    .pipe(z.array(z.enum(['credit', 'voucher', 'activity', 'receivable']))),
 })
 
 /** The wire-input type, where `z.coerce` widens numbers because a query string carries text. */
@@ -293,6 +299,8 @@ export type PartyListRequest = {
   /** Os filtros de coluna (F152). */
   kind?: 'person' | 'company' | undefined
   city?: string | undefined
+  /** O recorte (F489). */
+  segment?: 'voucher' | 'owing' | 'idle' | undefined
   page?: number | undefined
   pageSize?: number | undefined
   sort?:
@@ -307,8 +315,18 @@ export type PartyListRequest = {
     | 'createdAt'
     | undefined
   direction?: 'asc' | 'desc' | undefined
-  include?: readonly ('credit' | 'voucher' | 'activity')[] | undefined
+  include?:
+    readonly ('credit' | 'voucher' | 'activity' | 'receivable')[] | undefined
 }
+
+/** Quantos clientes em cada aba da tela de Clientes (F489). */
+export const CustomerSegmentCounts = z.object({
+  all: z.number().int().nonnegative(),
+  voucher: z.number().int().nonnegative(),
+  owing: z.number().int().nonnegative(),
+  idle: z.number().int().nonnegative(),
+})
+export type CustomerSegmentCounts = z.infer<typeof CustomerSegmentCounts>
 
 export const PartyList = z.object({
   items: z.array(PartySummary),

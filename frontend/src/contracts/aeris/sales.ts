@@ -150,6 +150,11 @@ export const SalesLineSummary = z.object({
   returnedQuantity: z.string().default('0'),
   /** Quanto do que voltou virou vale: esse não volta de novo (F257). */
   returnedAsVoucherQuantity: z.string().default('0'),
+  /**
+   * A garantia da peça em meses (F503), a do cadastro de agora. Nulo quando o
+   * produto não diz — a tela não inventa prazo.
+   */
+  warrantyMonths: z.number().int().nullable().default(null),
 })
 
 export type SalesLineSummary = z.infer<typeof SalesLineSummary>
@@ -263,11 +268,62 @@ export const SalesDocumentSummary = z.object({
    */
   paymentMethods: z.array(z.string()).nullable().default(null),
   /**
+   * Quanto entrou por forma (F503), na mesma ordem de `paymentMethods`: a
+   * barrinha da lista de Vendas. Só na lista; nulo no detalhe, que lista os
+   * pagamentos inteiros.
+   */
+  paymentSplit: z
+    .array(z.object({ name: z.string(), amount: z.string() }))
+    .nullable()
+    .default(null),
+  /**
    * O que já entrou no pedido confirmado (F418): o sinal ou a parte paga do
    * orçamento. Só na lista, só em pedido confirmado e só para quem lê
    * pagamentos; zero nos outros. O "falta" é o total menos isto.
    */
   paidAmount: z.string().default('0.00'),
+  /**
+   * Quem lançou (F472): o MAX ou a loja. É `max` quando a conversa do MAX
+   * aponta para o documento (orçamento ou pedido), quando há `max_order` para
+   * ele, ou — o que veio antes disso — quando as observações começam com
+   * "Lançado pelo MAX". O detalhe só olha as observações.
+   */
+  origin: z.enum(['max', 'staff']).default('staff'),
+  /**
+   * O Pix que o MAX mandou na conversa deste documento (F472): o valor e,
+   * quando caiu, a hora. Nulo sem Pix do MAX — e no detalhe. Não é pagamento
+   * lançado no documento: o Pix ainda não dá baixa sozinho.
+   */
+  maxPix: z
+    .object({ amount: z.string(), paidAt: z.string().nullable() })
+    .nullable()
+    .default(null),
+  /**
+   * Marcado "Vai entregar" (F470): desde quando, e se foi a loja ou o MAX.
+   * Nulo quando não está marcado — e no detalhe.
+   */
+  deliveryReady: z
+    .object({ since: z.string(), source: z.enum(['staff', 'max']) })
+    .nullable()
+    .default(null),
+  /**
+   * O saldo de vale do cliente (Eduardo, 26/11), na lista: só no orçamento ou
+   * pedido aberto, só com saldo, e só para quem tem `exchange.read`. Nulo no
+   * resto — e no detalhe.
+   */
+  customerCredit: z.string().nullable().default(null),
+  /**
+   * A linha da lista de Vendas (F527): a primeira peça e a quantidade, as
+   * peças somadas, e os selos "Editada" (depois de paga) e "Teve troca". Na
+   * lista; nulo/zero/falso no detalhe e em servidor velho.
+   */
+  firstLine: z
+    .object({ description: z.string(), quantity: z.string() })
+    .nullable()
+    .default(null),
+  units: z.string().default('0.000000'),
+  edited: z.boolean().default(false),
+  exchanged: z.boolean().default(false),
   /** The optimistic-concurrency token. ADR-0014. */
   version: z.number().int(),
   updatedAt: z.string(),
@@ -474,6 +530,29 @@ export const SalesDocumentListQuery = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((value) => (value === undefined ? undefined : value === 'true')),
+  /** "Só do MAX" (F472): só o que o MAX lançou, ou só o que a loja lançou. */
+  origin: z.enum(['max', 'staff']).optional(),
+  /**
+   * Por onde vendeu (F503): no balcão, com o motoboy, ou pelo site e pelo MAX.
+   * Entrega é ter motoboy; online é o MAX ou o pedido da loja online. Balcão é
+   * o resto.
+   */
+  channel: z.enum(['counter', 'delivery', 'online']).optional(),
+  /** Falta conferir (F503): venda ou pedido conferível sem as duas conferências. */
+  unchecked: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === 'true')),
+  /** Pago em mais de uma forma (F503), com o critério de `paymentMethodsFor`. */
+  multiPayment: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === 'true')),
+  /** Editada depois de paga, ou com troca (F503). */
+  amended: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === 'true')),
   /**
    * Só o que foi pago com esta forma (F238): no balcão, ou no acerto do
    * motoboy. Exige `payment.read`, como a coluna "Pagamento".
@@ -527,6 +606,16 @@ export type SalesDocumentListRequest = {
   sold?: boolean | undefined
   /** Só orçamento aberto: rascunho, enviado ou aceito (F283). */
   openQuotes?: boolean | undefined
+  /** Só do MAX, ou só da loja (F472). */
+  origin?: 'max' | 'staff' | undefined
+  /** Por onde vendeu (F503). */
+  channel?: 'counter' | 'delivery' | 'online' | undefined
+  /** Falta conferir (F503). */
+  unchecked?: boolean | undefined
+  /** Pago em mais de uma forma (F503). */
+  multiPayment?: boolean | undefined
+  /** Editada depois de paga, ou com troca (F503). */
+  amended?: boolean | undefined
   /** Só o que foi pago com esta forma (F238). */
   paymentMethodId?: string | undefined
   search?: string | undefined
@@ -1194,3 +1283,24 @@ export type DispatchSalesDocumentBody = z.output<
 
 export type ConvertQuoteRequest = z.input<typeof ConvertQuoteRequest>
 export type ConvertQuoteBody = z.output<typeof ConvertQuoteRequest>
+
+/**
+ * De onde a venda veio, e o trecho da conversa (F503): o painel de Vendas.
+ * `max` traz as últimas mensagens da conversa em que o MAX fechou; `storefront`
+ * traz o nº do pedido da loja online; nulo é a venda da loja.
+ */
+export const SaleConversationResponse = z.object({
+  source: z.enum(['max', 'storefront']).nullable(),
+  conversationId: z.string().nullable(),
+  storefrontOrderNumber: z.string().nullable(),
+  messages: z.array(
+    z.object({
+      direction: z.enum(['in', 'out']),
+      body: z.string(),
+      at: z.string(),
+      origin: z.string(),
+    })
+  ),
+})
+
+export type SaleConversationView = z.infer<typeof SaleConversationResponse>

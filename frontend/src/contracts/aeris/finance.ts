@@ -121,6 +121,9 @@ export const FinanceEntrySummary = z.object({
   notes: z.string().nullable(),
   settlementCount: z.number().int().nonnegative(),
   version: z.number().int().positive(),
+  /** O centro de custo (F594); nulo quando o título não tem. */
+  costCenterId: z.string().nullable().default(null),
+  costCenterName: z.string().nullable().default(null),
 })
 
 export type FinanceEntrySummary = z.infer<typeof FinanceEntrySummary>
@@ -192,6 +195,8 @@ export const FinanceEntryListQuery = z.object({
   /** Quitado (`settled_at`) dentro do período — a visão por mês de "Recebidos/Pagos" (F468). */
   settledFrom: instant.optional(),
   settledTo: instant.optional(),
+  /** Só os títulos deste centro de custo (F594); `none` é "sem centro". */
+  costCenterId: z.string().trim().min(1).max(64).optional(),
   search: z.string().trim().max(120).optional(),
   offset: z.coerce.number().int().nonnegative().default(0),
   limit: z.coerce.number().int().positive().max(100).default(20),
@@ -218,6 +223,8 @@ export const CreateFinanceEntryRequest = z.object({
   intervalDays: z.number().int().positive().max(365).optional(),
   expectedMethodId: z.string().nullable().default(null),
   notes: z.string().trim().max(1000).nullable().default(null),
+  /** O centro de custo de todas as parcelas (F594). */
+  costCenterId: z.string().nullable().default(null),
 })
 
 export type CreateFinanceEntryRequest = z.infer<
@@ -403,3 +410,158 @@ export const AgeingQuery = z.object({
 })
 
 export type AgeingQuery = z.infer<typeof AgeingQuery>
+
+// ---------------------------------------------------------------------------
+// Centros de custo, painel e fechamento (F594/F595)
+// ---------------------------------------------------------------------------
+
+/**
+ * Como o fechamento soma o centro: receita, custo da operação, empréstimo e
+ * lucro distribuído — os dois últimos são os "custos fora da operação".
+ */
+export const CostCenterKindSchema = z.enum([
+  'revenue',
+  'cost',
+  'debt',
+  'profit',
+])
+export type CostCenterKind = z.infer<typeof CostCenterKindSchema>
+
+export const CostCenterSummary = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: CostCenterKindSchema,
+  position: z.number().int(),
+  archived: z.boolean(),
+  /** Quantos títulos usam este centro. */
+  entryCount: z.number().int().nonnegative(),
+  version: z.number().int().positive(),
+})
+export type CostCenterSummary = z.infer<typeof CostCenterSummary>
+
+export const CostCenterListResponse = z.object({
+  items: z.array(CostCenterSummary),
+})
+export type CostCenterListResponse = z.infer<typeof CostCenterListResponse>
+
+export const CostCenterResponse = z.object({ center: CostCenterSummary })
+export type CostCenterResponse = z.infer<typeof CostCenterResponse>
+
+const costCenterName = z
+  .string()
+  .trim()
+  .min(1, 'Dê um nome ao centro de custo.')
+  .max(60, 'O nome tem no máximo 60 letras.')
+
+export const CreateCostCenterRequest = z.object({
+  name: costCenterName,
+  kind: CostCenterKindSchema,
+  position: z.number().int().min(0).max(9999).optional(),
+})
+export type CreateCostCenterRequest = z.infer<typeof CreateCostCenterRequest>
+
+export const UpdateCostCenterRequest = z.object({
+  version: z.number().int().positive(),
+  name: costCenterName.optional(),
+  kind: CostCenterKindSchema.optional(),
+  position: z.number().int().min(0).max(9999).optional(),
+  /** Arquivado some da escolha; os títulos que já têm continuam com ele. */
+  archived: z.boolean().optional(),
+})
+export type UpdateCostCenterRequest = z.infer<typeof UpdateCostCenterRequest>
+
+/** Trocar o centro de um título, aberto ou quitado (não mexe em dinheiro). */
+export const SetEntryCostCenterRequest = z.object({
+  version: z.number().int().positive(),
+  costCenterId: z.string().nullable(),
+})
+export type SetEntryCostCenterRequest = z.infer<
+  typeof SetEntryCostCenterRequest
+>
+
+const AgendaBucket = z.object({
+  amount: z.string(),
+  count: z.number().int().nonnegative(),
+})
+
+const AgendaDirection = z.object({
+  /** Venceu antes de hoje e não foi pago. */
+  overdue: AgendaBucket,
+  /** Vence hoje. */
+  today: AgendaBucket,
+  /** Vence de hoje até domingo. */
+  week: AgendaBucket,
+  /** Vence de hoje até o fim do mês. */
+  month: AgendaBucket,
+})
+
+/**
+ * O painel do financeiro (F594): o que está em aberto, pelo dia do vencimento
+ * no fuso da loja. A semana e o mês contam de hoje em diante.
+ */
+export const FinanceAgendaResponse = z.object({
+  today: z.string(),
+  weekEnd: z.string(),
+  monthEnd: z.string(),
+  receivable: AgendaDirection,
+  payable: AgendaDirection,
+  computedAt: z.string(),
+})
+export type FinanceAgendaResponse = z.infer<typeof FinanceAgendaResponse>
+
+const monthString = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'O mês vem como AAAA-MM.')
+
+export const FinanceClosingQuery = z.object({
+  from: monthString,
+  to: monthString,
+})
+export type FinanceClosingQuery = z.infer<typeof FinanceClosingQuery>
+
+/**
+ * Uma linha do fechamento: um centro de custo, ou "recebido dos pedidos", ou
+ * "sem centro de custo". `kind` nulo quando não é um centro.
+ */
+export const FinanceClosingLine = z.object({
+  key: z.string(),
+  costCenterId: z.string().nullable(),
+  name: z.string(),
+  kind: CostCenterKindSchema.nullable(),
+  amount: z.string(),
+})
+export type FinanceClosingLine = z.infer<typeof FinanceClosingLine>
+
+/**
+ * Um mês fechado pelo caixa (F595): o que entrou e o que saiu, pelo dia da
+ * baixa. `source` diz de onde veio — do sistema ou da planilha importada.
+ */
+export const FinanceClosingMonth = z.object({
+  month: z.string(),
+  source: z.enum(['system', 'spreadsheet']),
+  /** Tudo o que entrou. */
+  inflow: z.string(),
+  /** Tudo o que saiu, inclusive empréstimo e lucro. */
+  outflow: z.string(),
+  /** Os custos da operação: o que saiu menos empréstimo e lucro. */
+  costs: z.string(),
+  /** Empréstimos pagos no mês. */
+  debt: z.string(),
+  /** Lucro distribuído no mês. */
+  profit: z.string(),
+  /** Receita menos tudo o que saiu: a geração de caixa. */
+  result: z.string(),
+  /** Lucro distribuído mais a geração de caixa. */
+  profitWithCash: z.string(),
+  /** As peças entregues, quando o mês veio da planilha e ela tinha. */
+  deliveredPieces: z.number().int().nonnegative().nullable(),
+  inflowLines: z.array(FinanceClosingLine),
+  outflowLines: z.array(FinanceClosingLine),
+})
+export type FinanceClosingMonth = z.infer<typeof FinanceClosingMonth>
+
+export const FinanceClosingResponse = z.object({
+  months: z.array(FinanceClosingMonth),
+  computedAt: z.string(),
+})
+export type FinanceClosingResponse = z.infer<typeof FinanceClosingResponse>

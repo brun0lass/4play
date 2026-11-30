@@ -32,6 +32,21 @@ export const CashMovementKindSchema = z.enum(CASH_MOVEMENT_KIND_VALUES)
 
 export const CashMovementDirectionSchema = z.enum(['in', 'out'])
 
+/**
+ * Por que tiraram o dinheiro (F512, decisão do dono de 28/11): cofre,
+ * fornecedor, despesa, pagamento de funcionário ou outro (com o texto na
+ * observação).
+ */
+export const CashWithdrawalReasonSchema = z.enum([
+  'safe',
+  'supplier',
+  'expense',
+  'staff',
+  'other',
+])
+
+export type CashWithdrawalReason = z.infer<typeof CashWithdrawalReasonSchema>
+
 export const CASH_SOURCE_TYPE_VALUES = [
   'opening',
   'manual',
@@ -128,6 +143,8 @@ export const CashMovementSummary = z.object({
   note: z.string().nullable(),
   /** Null when the movement carries no identified actor. */
   actorName: z.string().nullable(),
+  /** Quem fez, para a foto ao lado do nome (F522). */
+  actorUserId: z.string().nullable().default(null),
   /** The expected balance immediately after this movement. */
   balanceAfter: z.string(),
   occurredAt: z.string(),
@@ -138,6 +155,12 @@ export const CashMovementSummary = z.object({
    * não a venda — por isso o campo próprio.
    */
   documentId: z.string().nullable().default(null),
+  /** O cliente da venda (F488); nulo no Consumidor Final e fora de venda. */
+  customerName: z.string().nullable().default(null),
+  /** O motoboy que acertou a entrega (F488). */
+  courierName: z.string().nullable().default(null),
+  /** O motivo da sangria, da lista fixa (F512). Nulo nas antigas. */
+  reason: CashWithdrawalReasonSchema.nullable().default(null),
 })
 
 export type CashMovementSummary = z.infer<typeof CashMovementSummary>
@@ -154,6 +177,8 @@ export const CashSessionSummary = z.object({
   openingFloat: z.string(),
   closedAt: z.string().nullable(),
   closedByName: z.string().nullable(),
+  /** Quem fechou, para a foto ao lado do nome (F522). */
+  closedByUserId: z.string().nullable().default(null),
   /** What was counted in the drawer. Null while the session is open. */
   countedAmount: z.string().nullable(),
   /**
@@ -173,6 +198,10 @@ export const CashSessionSummary = z.object({
   differenceAmount: z.string().nullable(),
   movementCount: z.number().int().nonnegative(),
   notes: z.string().nullable(),
+  /** Quanto ficou de troco ao fechar (F512); o resto foi para o cofre. */
+  floatLeftAmount: z.string().nullable().default(null),
+  /** O turno que deixou o troco com que este abriu (F512). */
+  handoverFromSessionId: z.string().nullable().default(null),
   /** Optimistic-concurrency token. A stale one is refused with 409. */
   version: z.number().int().positive(),
 })
@@ -213,6 +242,48 @@ export const CashMovementList = z.object({
 export type CashMovementList = z.infer<typeof CashMovementList>
 
 /**
+ * O que entrou durante o turno, por forma — F487/F488.
+ *
+ * É o "Recebido por forma" do painel (F214), na janela do turno (da abertura
+ * ao fechamento, ou até agora) e na filial do caixa. O dinheiro também está
+ * nos movimentos da gaveta; Pix, cartão e vale não passam pela gaveta, e é
+ * por isso que esta conta existe. Com dois caixas abertos ao mesmo tempo na
+ * mesma filial, o que não é dinheiro é da loja naquele horário — o pagamento
+ * não guarda o caixa em que entrou.
+ */
+export const CashSessionReceived = z.object({
+  from: z.string(),
+  to: z.string(),
+  byMethod: z.array(
+    z.object({
+      paymentMethodId: z.string(),
+      name: z.string(),
+      kind: z.string(),
+      amount: z.string(),
+      count: z.number().int().nonnegative(),
+    })
+  ),
+})
+
+export type CashSessionReceived = z.infer<typeof CashSessionReceived>
+
+/** Os turnos fechados de um período, pelo resultado (F488). */
+export const CashClosedSummaryQuery = z.object({
+  days: z.coerce.number().int().min(1).max(366).default(30),
+  branchId: z.uuid().optional(),
+})
+
+export const CashClosedSummary = z.object({
+  days: z.number().int().positive(),
+  closed: z.number().int().nonnegative(),
+  matched: z.number().int().nonnegative(),
+  over: z.number().int().nonnegative(),
+  short: z.number().int().nonnegative(),
+})
+
+export type CashClosedSummary = z.infer<typeof CashClosedSummary>
+
+/**
  * The answer to a recorded movement: the row, and the balance it produced.
  *
  * Both, because either alone is a half-truth. The movement without the balance
@@ -237,6 +308,11 @@ export const OpenCashSessionRequest = z.object({
   /** The fundo de troco. May be zero. */
   openingFloat: nonNegativeAmountField,
   notes: optionalNote,
+  /**
+   * O turno que deixou o troco (F512). Quem abre confirma o valor; o servidor
+   * confere que é o último fechado deste caixa e que o troco não foi usado.
+   */
+  handoverFromSessionId: z.uuid().optional(),
 })
 
 export type OpenCashSessionRequest = z.input<typeof OpenCashSessionRequest>
@@ -269,6 +345,11 @@ export const RecordCashMovementRequest = z.object({
    */
   authorisationId: z.uuid().optional(),
   /**
+   * O motivo da sangria (F512). A tela exige; o servidor aceita sem, porque o
+   * app antigo do celular ainda manda a sangria sem motivo.
+   */
+  reason: CashWithdrawalReasonSchema.optional(),
+  /**
    * Gerado no aparelho (F342): o mesmo id duas vezes é o mesmo lançamento, e a
    * segunda resposta (200) devolve o primeiro em vez de lançar de novo.
    */
@@ -291,6 +372,10 @@ export type RecordCashMovementBody = z.output<typeof RecordCashMovementRequest>
 export const CloseCashSessionRequest = z.object({
   countedAmount: nonNegativeAmountField,
   notes: optionalNote,
+  /** Quanto fica de troco na gaveta para o próximo turno (F512). */
+  floatLeft: nonNegativeAmountField.optional(),
+  /** A senha do gerente que libera o fechamento (F512). */
+  authorisationId: z.uuid().optional(),
   /** The version the client last saw. A stale one is refused with 409. */
   version: z.number().int().positive(),
 })
@@ -420,3 +505,54 @@ export type UpdateCashTerminalRequest = z.input<
   typeof UpdateCashTerminalRequest
 >
 export type UpdateCashTerminalBody = z.output<typeof UpdateCashTerminalRequest>
+
+// ---------------------------------------------------------------------------
+// F512 — o motivo da sangria, o troco para o próximo turno e a senha
+// ---------------------------------------------------------------------------
+
+/** O troco que o turno anterior deixou neste caixa, para a abertura confirmar. */
+export const CashHandoverQuery = z.object({
+  terminalId: terminalField,
+  branchId: z.string().optional(),
+})
+
+export type CashHandoverQuery = z.input<typeof CashHandoverQuery>
+
+export const CashHandoverResponse = z.object({
+  handover: z
+    .object({
+      sessionId: z.string(),
+      amount: z.string(),
+      closedAt: z.string(),
+      closedByName: z.string().nullable(),
+    })
+    .nullable(),
+})
+
+export type CashHandoverResponse = z.infer<typeof CashHandoverResponse>
+
+/** Por que tiraram dinheiro da gaveta nos últimos `days` dias. */
+export const CashWithdrawalReasonsQuery = z.object({
+  days: z.coerce.number().int().min(1).max(366).default(30),
+  branchId: z.uuid().optional(),
+})
+
+export const CashWithdrawalReasons = z.object({
+  days: z.number().int().positive(),
+  items: z.array(
+    z.object({
+      reason: CashWithdrawalReasonSchema.nullable(),
+      count: z.number().int().nonnegative(),
+      total: z.string(),
+    })
+  ),
+})
+
+export type CashWithdrawalReasons = z.infer<typeof CashWithdrawalReasons>
+
+/** A regra do caixa da loja: o fechamento pede a senha do gerente? */
+export const CashSettings = z.object({
+  requireCloseAuthorisation: z.boolean(),
+})
+
+export type CashSettings = z.infer<typeof CashSettings>

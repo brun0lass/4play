@@ -646,3 +646,32 @@ export const CreateTimeclockLeaveRequest = z
 export type CreateTimeclockLeaveRequest = z.input<
   typeof CreateTimeclockLeaveRequest
 >
+
+// ---------------------------------------------------------------------------
+// F522: o funcionário e o usuário do sistema (a foto ao lado do nome)
+// ---------------------------------------------------------------------------
+
+export const TimeclockUserLinksResponse = z.object({
+  /** Os usuários ativos da conta, para escolher. */
+  users: z.array(z.object({ userId: z.string(), name: z.string() })),
+  /**
+   * A quem cada funcionário está ligado: `linked` quando o gerente ligou na
+   * ficha; falso quando foi achado pelo nome (vale até alguém trocar).
+   */
+  links: z.array(
+    z.object({
+      employeeId: z.string(),
+      userId: z.string(),
+      linked: z.boolean(),
+    })
+  ),
+})
+export type TimeclockUserLinksResponse = z.infer<
+  typeof TimeclockUserLinksResponse
+>
+
+export const LinkTimeclockUserRequest = z.object({
+  /** Nulo desliga (volta a valer o nome). */
+  userId: z.uuid().nullable(),
+})
+export type LinkTimeclockUserRequest = z.infer<typeof LinkTimeclockUserRequest>

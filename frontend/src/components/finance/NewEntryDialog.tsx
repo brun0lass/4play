@@ -6,6 +6,7 @@ import { useDeferredValue, useEffect, useState } from 'react'
 import { createEntry, type Direction } from '@/api/finance'
 import { fetchParties } from '@/api/store'
 import { useAuth } from '@/auth/AuthProvider'
+import { CostCenterOptions, useCostCenters } from '@/components/finance/CostCenterSelect'
 import { dayToInstant } from '@/components/finance/SettleDialog'
 import { NewCustomerDialog } from '@/components/NewCustomerDialog'
 import { useToast } from '@/components/Toast'
@@ -39,6 +40,9 @@ export const NewEntryDialog = ({
   const [due, setDue] = useState('')
   const [instalments, setInstalments] = useState(1)
   const [doc, setDoc] = useState('')
+  // O centro de custo (F594): vale para todas as parcelas.
+  const [costCenterId, setCostCenterId] = useState('')
+  const centers = useCostCenters(open)
 
   useEffect(() => {
     if (!open) return
@@ -50,6 +54,7 @@ export const NewEntryDialog = ({
     setDue('')
     setInstalments(1)
     setDoc('')
+    setCostCenterId('')
   }, [open, initialDirection])
 
   const deferred = useDeferredValue(search.trim())
@@ -74,6 +79,7 @@ export const NewEntryDialog = ({
         totalAmount: total!,
         instalmentCount: instalments,
         firstDueAt: dayToInstant(due),
+        costCenterId: costCenterId === '' ? null : costCenterId,
       }),
     onSuccess: (entries) => {
       toast(entries.length > 1 ? `${String(entries.length)} parcelas lançadas.` : 'Conta lançada.')
@@ -148,6 +154,14 @@ export const NewEntryDialog = ({
           <div>
             <label className="label" htmlFor="e-desc">Descrição</label>
             <input id="e-desc" maxLength={200} className="field" placeholder={direction === 'payable' ? 'Ex.: Tecido dry fit — rolo 50 m' : 'Ex.: Serviço de estampa avulso'} value={description} onChange={(e) => setDescription(e.target.value)} />
+          </div>
+
+          <div>
+            <label className="label" htmlFor="e-center">Centro de custo</label>
+            <select id="e-center" className="field" value={costCenterId} onChange={(e) => setCostCenterId(e.target.value)}>
+              <option value="">Sem centro (escolher depois)</option>
+              {centers.data && <CostCenterOptions centers={centers.data} direction={direction} current={null} />}
+            </select>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">

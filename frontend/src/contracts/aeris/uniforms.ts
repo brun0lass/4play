@@ -3153,3 +3153,36 @@ export const TeamActivitySummaryResponse = z.object({
 export type TeamActivitySummaryResponseType = z.infer<
   typeof TeamActivitySummaryResponse
 >
+
+// ---------------------------------------------------------------------------
+// O que saiu da fábrica em cada mês (F595)
+// ---------------------------------------------------------------------------
+
+const productionMonth = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'O mês vem como AAAA-MM.')
+
+export const UniformProductionMonthsQuery = z.object({
+  from: productionMonth,
+  to: productionMonth,
+})
+
+/**
+ * Os pedidos que saíram (despachados ou retirados) em cada mês, pela data de
+ * saída: quantos, quantas peças e quanto valiam (o total, com o frete
+ * repassado). Só os meses com algum pedido.
+ */
+export const UniformProductionMonthsResponse = z.object({
+  months: z.array(
+    z.object({
+      month: z.string(),
+      orders: z.number().int().nonnegative(),
+      pieces: z.number().int().nonnegative(),
+      total: z.string(),
+    })
+  ),
+})
+
+export type UniformProductionMonthsResponseType = z.infer<
+  typeof UniformProductionMonthsResponse
+>

@@ -169,6 +169,28 @@ export const MemberPagesResponse = z.object({
 export type MemberPagesResponse = z.infer<typeof MemberPagesResponse>
 
 /**
+ * Quem vê o quê, a equipe inteira (F520).
+ *
+ * O acesso efetivo de cada pessoa ativa — o mesmo que ela recebe ao entrar:
+ * o papel, menos as telas que o admin tirou dela e as que a conta não tem. É
+ * a resposta para "a vendedora vê o faturamento?" sem abrir pessoa por pessoa.
+ * Só leitura; mudar continua nas telas de cada pessoa e no papel.
+ */
+export const TeamAccessResponse = z.object({
+  items: z.array(
+    z.object({
+      userId: z.string(),
+      displayName: z.string(),
+      role: RoleSchema,
+      permissions: z.array(z.string()),
+      pages: z.array(z.string()),
+    })
+  ),
+})
+
+export type TeamAccessResponse = z.infer<typeof TeamAccessResponse>
+
+/**
  * O que fica marcado na tela é o que fica no banco.
  *
  * Manda a lista inteira do que é permitido, e não a diferença: calcular
@@ -246,3 +268,21 @@ export const RevokeSessionsResponse = z.object({
 })
 
 export type RevokeSessionsResponse = z.infer<typeof RevokeSessionsResponse>
+
+/**
+ * A foto de quem usa o sistema (F522): a de referência do ponto, por usuário.
+ * Quem não tem foto não aparece — a tela mostra as iniciais.
+ */
+export const TeamPhotoList = z.object({
+  photos: z.array(
+    z.object({
+      userId: z.string(),
+      /** Miniatura; a versão no endereço muda quando a foto muda. */
+      url: z.string(),
+    })
+  ),
+})
+
+export type TeamPhotoList = z.infer<typeof TeamPhotoList>
+
+export const TeamPhotoParams = z.object({ userId: z.uuid() })

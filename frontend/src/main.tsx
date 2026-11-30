@@ -31,6 +31,7 @@ import { ProdutosPage } from '@/pages/ProdutosLoja'
 import { TecidosPage, PersonalizacoesPage } from '@/pages/CadastrosUniformes'
 import { TabelaLojaPage } from '@/pages/TabelaLoja'
 import { FichaImpressaoPage, FichasLotePage } from '@/pages/FichaImpressao'
+import { FechamentoPage } from '@/pages/Fechamento'
 import { FinanceiroPage } from '@/pages/Financeiro'
 import { LoginPage } from '@/pages/Login'
 import { LinkPedidoPage } from '@/pages/LinkPedido'
@@ -152,6 +153,14 @@ const App = () => (
         element={
           <Guard allow={(a) => a.finance}>
             <FinanceiroPage />
+          </Guard>
+        }
+      />
+      <Route
+        path="financeiro/fechamento"
+        element={
+          <Guard allow={(a) => a.closing}>
+            <FechamentoPage />
           </Guard>
         }
       />

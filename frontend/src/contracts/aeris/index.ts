@@ -152,6 +152,9 @@ export {
   CashMovementSummary,
   CashSessionList,
   CashSessionListQuery,
+  CashSessionReceived,
+  CashClosedSummary,
+  CashClosedSummaryQuery,
   CashSessionResponse,
   CashSessionStatusSchema,
   CashSessionSummary,
@@ -178,6 +181,13 @@ export {
   type OpenCashSessionBody,
   type RecordCashMovementBody,
   type UpdateCashTerminalBody,
+  CashHandoverQuery,
+  CashHandoverResponse,
+  CashSettings,
+  CashWithdrawalReasonSchema,
+  CashWithdrawalReasons,
+  CashWithdrawalReasonsQuery,
+  type CashWithdrawalReason,
 } from './cash.ts'
 
 export {
@@ -198,6 +208,7 @@ export {
   ChannelApplicationSave,
   ChannelConnectResponse,
   ChannelCredentialStatus,
+  ChannelOrderIgnore,
   ChannelOrderList,
   ChannelOrderListQuery,
   ChannelOrderStatusSchema,
@@ -223,6 +234,7 @@ export {
   type ChannelPricingPolicyBody,
   type SalesChannelBody,
   type ChannelApplicationSaveBody,
+  type ChannelOrderIgnoreBody,
   type ChannelOrderListParams,
   type SalesChannelUpdateBody,
 } from './channels.ts'
@@ -406,6 +418,33 @@ export {
 } from './applications.ts'
 
 export {
+  ReorderItem,
+  ReorderQuery,
+  ReorderResponse,
+  AskedMissingQuery,
+  AskedMissingResponse,
+  ReorderVariantParams,
+  ReorderVariantResponse,
+  StockOverviewQuery,
+  StockOverviewResponse,
+} from './inventory.ts'
+
+export {
+  ApproveStockCountResponse,
+  CountStockLineRequest,
+  CreateStockCountRequest,
+  RejectStockCountRequest,
+  StockCountDetail,
+  StockCountLine,
+  StockCountList,
+  StockCountListQuery,
+  StockCountStatus,
+  StockCountSummary,
+  type CountStockLineBody,
+  type CreateStockCountBody,
+} from './inventory.ts'
+
+export {
   AdjustStockRequest,
   MOVEMENT_KIND_VALUES,
   MOVEMENT_SOURCE_TYPE_VALUES,
@@ -424,7 +463,13 @@ export {
   StockMovementResponse,
   StockMovementSummary,
   StockTransferResponse,
+  StockTodayItem,
+  StockTodayQuery,
+  StockTodayResponse,
   TransferStockRequest,
+  VariantActivity,
+  VariantActivityQuery,
+  VariantActivityResponse,
   type AdjustStockBody,
   type RecordEntryBody,
   type RecordExitBody,
@@ -466,6 +511,7 @@ export {
   ChangeMemberPagesRequest,
   ChangeMemberRoleRequest,
   MemberPagesResponse,
+  TeamAccessResponse,
   MemberResponse,
   MemberSessionList,
   MemberSessionSummary,
@@ -478,6 +524,8 @@ export {
   TeamList,
   TeamListQuery,
   TeamMemberSummary,
+  TeamPhotoList,
+  TeamPhotoParams,
   type AddMemberBody,
   type MemberStatus,
   type TeamListParams,
@@ -580,6 +628,7 @@ export {
   PartyKindSchema,
   PartyList,
   PartyListQuery,
+  CustomerSegmentCounts,
   NextPartyCodeResponse,
   PartyResponse,
   PartyRoleSchema,
@@ -829,6 +878,8 @@ export {
   SalesConversionResponse,
   SalesDocumentDetail,
   SalesDocumentHistoryResponse,
+  SaleConversationResponse,
+  type SaleConversationView,
   SalesDocumentRevision,
   SalesDocumentKindSchema,
   SalesDocumentList,
@@ -905,6 +956,18 @@ export {
   SettleFinanceEntryRequest,
   SettleSplitRequest,
   UpdateFinanceEntryRequest,
+  CostCenterKindSchema,
+  CostCenterListResponse,
+  CostCenterResponse,
+  CostCenterSummary,
+  CreateCostCenterRequest,
+  FinanceAgendaResponse,
+  FinanceClosingLine,
+  FinanceClosingMonth,
+  FinanceClosingQuery,
+  FinanceClosingResponse,
+  SetEntryCostCenterRequest,
+  UpdateCostCenterRequest,
 } from './finance.ts'
 
 export {
@@ -992,10 +1055,15 @@ export {
   type ExchangeListParams,
   type ExchangeListRequest,
   type ExchangeStatus,
+  DefectByBrand,
+  DefectsByBrandQuery,
+  DefectsByBrandResponse,
 } from './exchanges.ts'
 
 export {
   DASHBOARD_MAX_PERIOD_DAYS,
+  DashboardHomeQuery,
+  DashboardHomeResponse,
   DashboardNowQuery,
   DashboardNowResponse,
   DashboardSalesQuery,
@@ -1107,6 +1175,7 @@ export {
 export {
   PARTY_COLUMN_IDS,
   PREFERENCE_KEYS,
+  ORCAMENTO_COLUMN_IDS,
   PREFERENCE_SCHEMAS,
   PRODUCTION_COLUMN_IDS,
   PRODUCT_COLUMN_IDS,
@@ -1115,6 +1184,7 @@ export {
   PreferenceList,
   PreferenceSummary,
   SetPreferenceRequest,
+  type OrcamentoColumnId,
   type PartyColumnId,
   type PreferenceKey,
   type PreferenceListType,
@@ -1460,6 +1530,9 @@ export {
   TeamActivityResponse,
   TeamActivitySummaryQuery,
   TeamActivitySummaryResponse,
+  UniformProductionMonthsQuery,
+  UniformProductionMonthsResponse,
+  type UniformProductionMonthsResponseType,
   type TeamActivityEventType,
   type TeamActivitySummaryResponseType,
 } from './uniforms.ts'
@@ -1513,8 +1586,12 @@ export {
   StoreOrderListResponse,
   StoreOrderResponse,
   StoreOrderPendingCountResponse,
+  StoreOrderMetricsQuery,
+  StoreOrderMetricsResponse,
   ApproveStoreOrderRequest,
   RejectStoreOrderRequest,
+  SaveStoreOrderDraftRequest,
+  StoreOrderDraft,
   StorefrontEventsBody,
   StorefrontMetricsQuery,
   StorefrontMetricsResponse,
@@ -1607,6 +1684,7 @@ export {
 export * from './repair.ts'
 export * from './field.ts'
 export * from './timeclock.ts'
+export * from './courier-link.ts'
 export * from './fiscal.ts'
 export * from './broadcast.ts'
 export * from './max.ts'

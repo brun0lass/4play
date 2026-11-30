@@ -369,6 +369,10 @@ export const StorefrontOrder = z.object({
       quantidade: z.string(),
       quantidadeAprovada: z.string().nullable(),
       preco: z.string(),
+      /** F586: a loja pôs esta peça ao aprovar; o cliente não pediu. */
+      daLoja: z.boolean().default(false),
+      /** F586: o código da peça que esta trocou ("acabou, foi outra"). */
+      trocouCodigo: z.string().nullable().default(null),
     })
   ),
 })
@@ -452,6 +456,40 @@ export const StoreOrderStatusSchema = z.enum([
   'cancelled',
 ])
 
+const DRAFT_QUANTITY = /^\d{1,12}(\.\d{1,6})?$/
+
+/**
+ * "Só salvar" (F588): o estado de "Editar o pedido" guardado sem aprovar. A
+ * aprovação valida tudo de novo (preço, estoque, peça à venda); o nome, o
+ * código e o preço das peças da loja ficam só para a tela voltar igual.
+ */
+export const StoreOrderDraft = z.object({
+  going: z
+    .array(
+      z.object({
+        lineId: z.uuid(),
+        quantity: z.string().trim().regex(DRAFT_QUANTITY),
+      })
+    )
+    .max(100),
+  extras: z
+    .array(
+      z.object({
+        variantId: z.uuid(),
+        quantity: z.string().trim().regex(DRAFT_QUANTITY),
+        replacesLineId: z.uuid().nullable(),
+        name: z.string().max(300),
+        code: z.string().max(80),
+        priceCents: z.number().int().nonnegative().nullable(),
+        available: z.number().nullable(),
+      })
+    )
+    .max(20),
+  notify: z.boolean(),
+})
+
+export type StoreOrderDraft = z.infer<typeof StoreOrderDraft>
+
 export const StoreOrderSummary = z.object({
   id: z.string(),
   number: z.number().int(),
@@ -473,6 +511,10 @@ export const StoreOrderSummary = z.object({
   decidedAt: z.string().nullable(),
   customerNotifiedAt: z.string().nullable(),
   notifySkipReason: z.string().nullable(),
+  /** F588: o rascunho salvo com "Só salvar"; nulo sem rascunho. */
+  draft: StoreOrderDraft.nullable().default(null),
+  draftSavedAt: z.string().nullable().default(null),
+  draftSavedBy: z.string().nullable().default(null),
   version: z.number().int(),
   lines: z.array(
     z.object({
@@ -489,6 +531,10 @@ export const StoreOrderSummary = z.object({
       available: z.string().nullable(),
       /** A foto principal da peça, para a vendedora pegar a certa (F286). */
       thumbUrl: z.string().nullable().default(null),
+      /** F586: a loja pôs esta linha ao aprovar (troca ou peça nova). */
+      addedByStore: z.boolean().default(false),
+      /** F586: a linha do cliente que esta troca. */
+      replacesLineId: z.string().nullable().default(null),
     })
   ),
 })
@@ -513,6 +559,46 @@ export type StoreOrderListResponse = z.infer<typeof StoreOrderListResponse>
 export const StoreOrderResponse = z.object({ order: StoreOrderSummary })
 
 export type StoreOrderResponse = z.infer<typeof StoreOrderResponse>
+
+/** Os pedidos da loja dos últimos dias, contados (F490). */
+export const StoreOrderMetricsQuery = z.object({
+  days: z.coerce.number().int().min(1).max(90).default(30),
+  // Fuso conhecido, senão o banco erra ao converter a hora.
+  timeZone: z
+    .string()
+    .min(1)
+    .max(64)
+    .refine((zone) => {
+      try {
+        new Intl.DateTimeFormat('pt-BR', { timeZone: zone })
+        return true
+      } catch {
+        return false
+      }
+    }, 'Fuso horário desconhecido.')
+    .default('America/Sao_Paulo'),
+})
+
+export const StoreOrderMetricsResponse = z.object({
+  days: z.number().int().positive(),
+  total: z.number().int().nonnegative(),
+  /** 24 posições: quantos chegaram em cada hora do dia. */
+  byHour: z.array(z.number().int().nonnegative()).length(24),
+  /** Quanto o cliente esperou até aprovar ou recusar, em minutos. */
+  waits: z.object({
+    upTo2: z.number().int().nonnegative(),
+    upTo5: z.number().int().nonnegative(),
+    upTo15: z.number().int().nonnegative(),
+    upTo60: z.number().int().nonnegative(),
+    over60: z.number().int().nonnegative(),
+  }),
+  /** A mediana, em minutos com uma casa ("1.8"); nula sem decididos. */
+  medianMinutes: z.string().nullable(),
+})
+
+export type StoreOrderMetricsResponse = z.infer<
+  typeof StoreOrderMetricsResponse
+>
 
 export const StoreOrderPendingCountResponse = z.object({
   pending: z.number().int().nonnegative(),
@@ -540,9 +626,39 @@ export const ApproveStoreOrderRequest = z.object({
     )
     .min(1)
     .max(100),
+  /**
+   * Avisar o cliente no WhatsApp da vendedora (F583). Ausente é sim: o
+   * celular e quem já chamava continuam avisando. Falso grava o motivo
+   * `seller_chose_not`, e o pedido não entra em "Aviso não saiu".
+   */
+  notify: z.boolean().optional(),
+  /**
+   * F586: as peças que a loja põe ao aprovar — no lugar de uma que acabou
+   * (`replacesLineId`) ou nova, combinada com o cliente. Vão pelo preço da
+   * tabela de agora, como as outras.
+   */
+  extras: z
+    .array(
+      z.object({
+        variantId: z.uuid(),
+        quantity: z.string().trim().regex(QUANTITY, 'Quantidade inválida'),
+        replacesLineId: z.uuid().optional(),
+      })
+    )
+    .max(20)
+    .optional(),
 })
 
 export type ApproveStoreOrderRequest = z.infer<typeof ApproveStoreOrderRequest>
+
+export const SaveStoreOrderDraftRequest = z.object({
+  version: z.number().int().positive(),
+  draft: StoreOrderDraft,
+})
+
+export type SaveStoreOrderDraftRequest = z.infer<
+  typeof SaveStoreOrderDraftRequest
+>
 
 export const RejectStoreOrderRequest = z.object({
   version: z.number().int().positive(),

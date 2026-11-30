@@ -331,6 +331,19 @@ export const ProductSummary = z.object({
    * desde que o histórico existe"; ausente é "não pedido".
    */
   priceChangedAt: z.string().nullable().optional(),
+  /**
+   * Com `include=sales` e `sales.read` (F493): o que vendeu nas últimas 8
+   * semanas (da mais antiga para a atual) e nos últimos 30 dias, em
+   * quantidade, na filial da lista.
+   */
+  sales: z
+    .object({
+      weeks: z.array(z.string()).length(8),
+      last30Days: z.string(),
+      /** O faturamento dos 30 dias, em reais (F525). Ausente em servidor velho. */
+      revenue30Days: z.string().optional(),
+    })
+    .optional(),
 })
 
 export type ProductSummary = z.infer<typeof ProductSummary>
@@ -429,6 +442,11 @@ export const ProductListQuery = z.object({
    * conta própria.
    */
   brand: z.string().trim().max(120).optional(),
+  /**
+   * O que vende (F528): `any` vendeu em 30 dias; `zeroed` vendeu e hoje não
+   * tem nada na filial da lista (a lista de compra).
+   */
+  selling: z.enum(['any', 'zeroed']).optional(),
   /** A família da peça (F163): um `where` direto pelo índice da migração 0092. */
   categoryId: z.string().min(1).optional(),
   condition: ProductConditionSchema.optional(),
@@ -464,6 +482,8 @@ export const ProductListQuery = z.object({
       'margin',
       'onHand',
       'available',
+      /** O que mais vendeu em 30 dias (F528); só entre as que venderam. */
+      'sold30',
     ])
     .default('name'),
   direction: z.enum(['asc', 'desc']).default('asc'),
@@ -483,7 +503,9 @@ export const ProductListQuery = z.object({
       value === undefined ? [] : value.split(',').map((part) => part.trim())
     )
     .pipe(
-      z.array(z.enum(['price', 'stock', 'cost', 'priceChangedAt', 'colours']))
+      z.array(
+        z.enum(['price', 'stock', 'cost', 'priceChangedAt', 'colours', 'sales'])
+      )
     ),
 
   /** Absent means the tenant's default price list. */
@@ -534,6 +556,8 @@ export type ProductListRequest = {
   searchMode?: SearchMode | undefined
   status?: 'active' | 'archived' | undefined
   brand?: string | undefined
+  /** O que vende (F528). */
+  selling?: 'any' | 'zeroed' | undefined
   categoryId?: string | undefined
   condition?: 'new' | 'used' | 'refurbished' | undefined
   /** Decimal em string (ADR-0016). Só valem com `priceListId`. */
@@ -558,10 +582,14 @@ export type ProductListRequest = {
     | 'margin'
     | 'onHand'
     | 'available'
+    | 'sold30'
     | undefined
   direction?: 'asc' | 'desc' | undefined
   include?:
-    readonly ('price' | 'stock' | 'cost' | 'priceChangedAt' | 'colours')[] | undefined
+    | readonly (
+        'price' | 'stock' | 'cost' | 'priceChangedAt' | 'colours' | 'sales'
+      )[]
+    | undefined
   priceListId?: string | undefined
   branchId?: string | undefined
 }

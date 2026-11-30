@@ -35,6 +35,8 @@ export const PRODUCT_COLUMN_IDS = [
   'margin',
   'stock',
   'available',
+  /** Quanto vendeu nas 8 semanas e em 30 dias, e até quando o estoque dá (F493). */
+  'sales',
   'lastPurchaseAt',
   'priceChangedAt',
   'condition',
@@ -61,6 +63,8 @@ export const PARTY_COLUMN_IDS = [
   'city',
   'creditLimit',
   'voucherBalance',
+  /** O fiado em aberto, e se já venceu (F489). */
+  'receivable',
   'salesperson',
   /** O vendedor do cliente — a carteira (F210). */
   'portfolio',
@@ -96,6 +100,8 @@ export const STOCK_COLUMN_IDS = [
   'costValue',
   'saleValue',
   'updatedAt',
+  /** A venda das 8 semanas e dos 30 dias (F525). */
+  'sales',
 ] as const
 
 export type StockColumnId = (typeof STOCK_COLUMN_IDS)[number]
@@ -132,6 +138,25 @@ export const PRODUCTION_COLUMN_IDS = [
 ] as const
 
 export type ProductionColumnId = (typeof PRODUCTION_COLUMN_IDS)[number]
+
+/**
+ * As colunas da lista de Orçamentos, na ordem de quem usa (27/11).
+ *
+ * O dono: "tem que conseguir mudar a ordem das colunas, arrastar". O caixa
+ * quer o Total colado no nome; a vendedora, a Situação. A caixa de marcar e os
+ * botões ficam sempre nas pontas e não entram aqui.
+ */
+export const ORCAMENTO_COLUMN_IDS = [
+  'number',
+  'customer',
+  'total',
+  'payment',
+  'situation',
+  'salesperson',
+  'age',
+] as const
+
+export type OrcamentoColumnId = (typeof ORCAMENTO_COLUMN_IDS)[number]
 
 /**
  * Onde a busca procura o texto, por tela — F167.
@@ -196,6 +221,30 @@ export const PREFERENCE_SCHEMAS = {
       )
       .max(30),
   }),
+  /*
+   * As telas fixadas no menu lateral DESTA pessoa, na ordem dela (F471).
+   *
+   * Auditoria de 26/11: Financeiro, Cobranças, Relatórios e Preços tiveram de
+   * 0 a 3 sessões em três dias, e o menu mostrava tudo igual para todo mundo.
+   * Cada um fixa o que usa; o resto mora em "Mais telas". Ids de módulo como
+   * texto: a lista de telas é do front, e uma tela que deixar de existir só é
+   * ignorada na hora de desenhar.
+   */
+  'sidebar.pinned': z.object({
+    modules: z.array(z.string().min(1).max(60)).max(60),
+  }),
+  /*
+   * Orçamentos em lista ou em quadro (F472), por pessoa: o dono aprovou "deixa
+   * os 2 layouts" (26/11). O caixa lê melhor a lista; quem olha a loja inteira,
+   * o quadro com as etapas em colunas.
+   */
+  'orcamentos.view': z.object({ view: z.enum(['lista', 'quadro']) }),
+  // A ordem das colunas da lista de Orçamentos, arrastadas pelo cabeçalho.
+  'orcamentos.columns': z.object({
+    order: z
+      .array(z.enum(ORCAMENTO_COLUMN_IDS))
+      .max(ORCAMENTO_COLUMN_IDS.length),
+  }),
 } as const
 
 export const PREFERENCE_KEYS = [
@@ -208,6 +257,9 @@ export const PREFERENCE_KEYS = [
   'labels.lastTemplateId',
   'inbox.contactNames',
   'inbox.quickReplies',
+  'sidebar.pinned',
+  'orcamentos.view',
+  'orcamentos.columns',
 ] as const satisfies readonly (keyof typeof PREFERENCE_SCHEMAS)[]
 
 export const PreferenceKeySchema = z.enum(PREFERENCE_KEYS)

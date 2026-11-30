@@ -471,3 +471,36 @@ export const BroadcastCollectionQueueResponse = z.object({
 export type BroadcastCollectionQueueResponse = z.infer<
   typeof BroadcastCollectionQueueResponse
 >
+
+/**
+ * O Bom dia está vendendo? (F515). Quem recebeu × os mesmos clientes do
+ * rodízio nos dias em que não receberam, comprando em até 3 dias.
+ */
+export const MorningEffectQuery = z.object({
+  days: z.coerce.number().int().min(7).max(90).default(30),
+})
+export type MorningEffectQuery = z.infer<typeof MorningEffectQuery>
+
+export const MorningEffectResponse = z.object({
+  from: z.string(),
+  to: z.string(),
+  days: z.array(
+    z.object({
+      day: z.string(),
+      sent: z.number().int(),
+      sentBought: z.number().int(),
+      others: z.number().int(),
+      othersBought: z.number().int(),
+    })
+  ),
+  sent: z.number().int(),
+  sentBought: z.number().int(),
+  sentSpent: z.string(),
+  others: z.number().int(),
+  othersBought: z.number().int(),
+  othersSpent: z.string(),
+  extraPurchases: z.number().int(),
+  extraAmount: z.string().nullable(),
+  openDays: z.number().int(),
+})
+export type MorningEffectResponse = z.infer<typeof MorningEffectResponse>

@@ -291,6 +291,17 @@ export const StockBalanceListQuery = z.object({
     .transform((value) => value === 'true')
     .optional(),
   /**
+   * "A conta não fecha" (F513, decisão do dono de 28/11: "os dois"): o saldo
+   * negativo, OU a peça que vendeu nesta filial sem nenhuma entrada registrada
+   * — nem compra, nem entrada à mão, nem transferência que chegou, nem ajuste.
+   * Troca e cancelamento que devolvem a peça não contam como entrada: eles
+   * desfazem uma venda, não explicam de onde a peça veio.
+   */
+  mismatch: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
+  /**
    * Só o que tem estoque mínimo e está abaixo dele nesta filial (F134): a
    * lista de reposição.
    */
@@ -373,6 +384,7 @@ export type StockBalanceListRequest = {
   productId?: string | undefined
   onlyWithStock?: boolean | undefined
   negative?: boolean | undefined
+  mismatch?: boolean | undefined
   belowMinimum?: boolean | undefined
   zeroed?: boolean | undefined
   categoryId?: string | undefined
@@ -477,6 +489,99 @@ export const AdjustStockRequest = z.object({
 export type AdjustStockRequest = z.input<typeof AdjustStockRequest>
 export type AdjustStockBody = z.output<typeof AdjustStockRequest>
 
+/**
+ * Contar uma gaveta — F514 (decisão do dono de 28/11: o gerente aprova antes
+ * de valer). A contagem não mexe no estoque até a aprovação.
+ */
+export const StockCountStatus = z.enum([
+  'draft',
+  'pending',
+  'approved',
+  'rejected',
+])
+export type StockCountStatus = z.infer<typeof StockCountStatus>
+
+export const CreateStockCountRequest = z.object({
+  branchId: z.string().optional(),
+  label: z.string().trim().min(1).max(60),
+})
+export type CreateStockCountRequest = z.input<typeof CreateStockCountRequest>
+export type CreateStockCountBody = z.output<typeof CreateStockCountRequest>
+
+export const CountStockLineRequest = z.object({
+  counted: countedQuantityField,
+})
+export type CountStockLineRequest = z.input<typeof CountStockLineRequest>
+export type CountStockLineBody = z.output<typeof CountStockLineRequest>
+
+export const RejectStockCountRequest = z.object({
+  note: z.string().trim().max(300).optional(),
+})
+export type RejectStockCountRequest = z.input<typeof RejectStockCountRequest>
+
+export const StockCountListQuery = z.object({
+  branchId: z.uuid().optional(),
+  status: StockCountStatus.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+})
+export type StockCountListQuery = z.input<typeof StockCountListQuery>
+
+export const StockCountSummary = z.object({
+  id: z.string(),
+  branchId: z.string(),
+  label: z.string(),
+  status: StockCountStatus,
+  createdBy: z.string().nullable(),
+  createdByName: z.string().nullable(),
+  createdAt: z.string(),
+  submittedAt: z.string().nullable(),
+  submittedByName: z.string().nullable(),
+  decidedAt: z.string().nullable(),
+  decidedByName: z.string().nullable(),
+  decisionNote: z.string().nullable(),
+  lines: z.number().int().nonnegative(),
+  /** Linhas em que o contado difere do sistema na hora da contagem. */
+  different: z.number().int().nonnegative(),
+})
+export type StockCountSummary = z.infer<typeof StockCountSummary>
+
+export const StockCountList = z.object({
+  items: z.array(StockCountSummary),
+})
+export type StockCountList = z.infer<typeof StockCountList>
+
+export const StockCountLine = z.object({
+  variantId: z.string(),
+  productName: z.string(),
+  sku: z.string(),
+  counted: z.string(),
+  /** O saldo do sistema quando a peça foi contada. */
+  systemAtCount: z.string(),
+  /** O saldo de agora: a diferença para o de cima é o que mexeu depois. */
+  onHandNow: z.string(),
+  countedAt: z.string(),
+  countedByName: z.string().nullable(),
+  movementId: z.string().nullable(),
+  clampedToZero: z.boolean(),
+})
+export type StockCountLine = z.infer<typeof StockCountLine>
+
+export const StockCountDetail = z.object({
+  count: StockCountSummary,
+  lines: z.array(StockCountLine),
+})
+export type StockCountDetail = z.infer<typeof StockCountDetail>
+
+export const ApproveStockCountResponse = z.object({
+  count: StockCountSummary,
+  adjusted: z.number().int().nonnegative(),
+  /** Peças que pararam em zero: venderam depois da contagem mais do que ela achou. */
+  clampedToZero: z.array(z.string()),
+})
+export type ApproveStockCountResponse = z.infer<
+  typeof ApproveStockCountResponse
+>
+
 export const TransferStockRequest = z.object({
   variantId: z.string(),
   fromBranchId: z.string(),
@@ -511,3 +616,248 @@ export const StockTransferResponse = z.object({
 })
 
 export type StockTransferResponse = z.infer<typeof StockTransferResponse>
+
+/** O topo do Estoque (F494): o valor pela idade da última venda, e os ajustes. */
+export const StockOverviewQuery = z.object({
+  branchId: z.uuid().optional(),
+  timeZone: z
+    .string()
+    .min(1)
+    .max(64)
+    .refine((zone) => {
+      try {
+        new Intl.DateTimeFormat('pt-BR', { timeZone: zone })
+        return true
+      } catch {
+        return false
+      }
+    }, 'Fuso horário desconhecido.')
+    .default('America/Sao_Paulo'),
+})
+
+const StockAgeBucket = z.object({
+  items: z.number().int().nonnegative(),
+  units: z.string(),
+  value: z.string(),
+})
+
+export const StockOverviewResponse = z.object({
+  /** O saldo positivo × o custo médio. Peça sem custo conta só nas unidades. */
+  value: z.string(),
+  units: z.string(),
+  items: z.number().int().nonnegative(),
+  age: z.object({
+    sold30: StockAgeBucket,
+    sold60: StockAgeBucket,
+    older: StockAgeBucket,
+    never: StockAgeBucket,
+  }),
+  adjustmentsByDay: z.array(
+    z.object({
+      day: z.string(),
+      count: z.number().int().nonnegative(),
+      withoutNote: z.number().int().nonnegative(),
+    })
+  ),
+  /**
+   * "A conta não fecha" (F513): quantas peças com saldo negativo e quantas
+   * venderam sem nenhuma entrada. Uma peça nos dois casos conta nos dois.
+   */
+  mismatch: z
+    .object({
+      negative: z.number().int().nonnegative(),
+      noEntry: z.number().int().nonnegative(),
+    })
+    .default({ negative: 0, noEntry: 0 }),
+})
+export type StockOverviewResponse = z.infer<typeof StockOverviewResponse>
+
+/**
+ * O que cada peça da página fez — F525. Até 100 variantes (o tamanho da
+ * página do Estoque), na filial da lista.
+ */
+export const VariantActivityQuery = z.object({
+  branchId: z.uuid().optional(),
+  variantIds: z
+    .string()
+    .transform((value) => value.split(',').filter((id) => id !== ''))
+    .pipe(z.array(z.uuid()).min(1).max(100)),
+})
+
+export const VariantActivity = z.object({
+  variantId: z.string(),
+  /** 8 semanas, da mais antiga para a atual, em quantidade. */
+  weeks: z.array(z.string()).length(8),
+  last30Days: z.string(),
+  /** Ajustes à mão em 30 dias, e quantos sem motivo. */
+  adjustments30Days: z.number().int().nonnegative(),
+  adjustmentsWithoutNote30Days: z.number().int().nonnegative(),
+})
+export type VariantActivity = z.infer<typeof VariantActivity>
+
+export const VariantActivityResponse = z.object({
+  items: z.array(VariantActivity),
+})
+export type VariantActivityResponse = z.infer<typeof VariantActivityResponse>
+
+/** Mexeu hoje (F525): o que mexeu no estoque da filial hoje. */
+export const StockTodayQuery = z.object({
+  branchId: z.uuid().optional(),
+  timeZone: z
+    .string()
+    .min(1)
+    .max(64)
+    .refine((zone) => {
+      try {
+        new Intl.DateTimeFormat('pt-BR', { timeZone: zone })
+        return true
+      } catch {
+        return false
+      }
+    }, 'Fuso horário desconhecido.')
+    .default('America/Sao_Paulo'),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+})
+
+export const StockTodayItem = z.object({
+  id: z.string(),
+  occurredAt: z.string(),
+  variantId: z.string(),
+  productId: z.string(),
+  productName: z.string(),
+  sku: z.string(),
+  unit: z.string(),
+  kind: MovementKindSchema,
+  direction: MovementDirectionSchema,
+  quantity: z.string(),
+  sourceType: MovementSourceTypeSchema,
+  sourceId: z.string().nullable(),
+  note: z.string().nullable(),
+  actorName: z.string().nullable(),
+  onHandAfter: z.string(),
+})
+export type StockTodayItem = z.infer<typeof StockTodayItem>
+
+export const StockTodayResponse = z.object({
+  branchId: z.string(),
+  summary: z.object({
+    soldUnits: z.string(),
+    sales: z.number().int().nonnegative(),
+    entries: z.number().int().nonnegative(),
+    adjustments: z.number().int().nonnegative(),
+    adjustmentsWithoutNote: z.number().int().nonnegative(),
+    exchanges: z.number().int().nonnegative(),
+    transfers: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
+  }),
+  items: z.array(StockTodayItem),
+})
+export type StockTodayResponse = z.infer<typeof StockTodayResponse>
+
+/** O que repor (F495): zerada ou abaixo do mínimo, e vendeu em 30 dias. */
+export const ReorderQuery = z.object({
+  branchId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+  /**
+   * Para quantos dias comprar (F505): 4 semanas é a regra da loja (dono,
+   * 28/11, F506) e o padrão. 2 e 6 semanas continuam aceitas para quem chama
+   * a API pedir outra conta; a tela não oferece mais a escolha.
+   */
+  coverDays: z.coerce
+    .number()
+    .int()
+    .refine((days) => days === 14 || days === 28 || days === 42, {
+      message: 'Cobertura de 14, 28 ou 42 dias.',
+    })
+    .default(28),
+  /**
+   * Qual lista (F523): `out` (padrão) é zerada ou abaixo do mínimo; `soon` é a
+   * que ainda tem, mas no ritmo de 30 dias acaba em até uma semana.
+   */
+  stage: z.enum(['out', 'soon']).default('out'),
+})
+
+export const ReorderItem = z.object({
+  variantId: z.string(),
+  productId: z.string(),
+  sku: z.string(),
+  name: z.string(),
+  brand: z.string().nullable(),
+  unit: z.string(),
+  onHand: z.string(),
+  minimumStock: z.string().nullable(),
+  sold30Days: z.string(),
+  /** 8 semanas, da mais antiga para a atual (F505). */
+  weeks: z.array(z.string()),
+  /** A quantidade sugerida para a cobertura pedida (F505). */
+  suggested: z.string(),
+  /** O custo usado na conta: o da última compra, senão o médio. */
+  unitCost: z.string().nullable(),
+  averageCost: z.string().nullable(),
+  lastSupplierPartyId: z.string().nullable(),
+  lastSupplierName: z.string().nullable(),
+  lastUnitCost: z.string().nullable(),
+  lastPurchasedAt: z.string().nullable(),
+})
+export type ReorderItem = z.infer<typeof ReorderItem>
+
+export const ReorderResponse = z.object({
+  branchId: z.string().nullable(),
+  coverDays: z.number().int(),
+  items: z.array(ReorderItem),
+  /** De todas as peças que precisam de reposição, não só as da página. */
+  totals: z.object({
+    count: z.number().int(),
+    suggestedCost: z.string(),
+  }),
+})
+export type ReorderResponse = z.infer<typeof ReorderResponse>
+
+/** "Pediram e não temos" (F589): o que pediram ao MAX e não tinha estoque. */
+export const AskedMissingQuery = z.object({
+  days: z.coerce.number().int().min(1).max(90).default(30),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+})
+
+export const AskedMissingResponse = z.object({
+  days: z.number().int(),
+  items: z.array(
+    z.object({
+      peca: z.string(),
+      modelo: z.string(),
+      /** Quantas vezes pediram e a busca não achou nada com estoque. */
+      times: z.number().int(),
+      conversations: z.number().int(),
+      lastAt: z.string(),
+    })
+  ),
+})
+export type AskedMissingResponse = z.infer<typeof AskedMissingResponse>
+
+export const ReorderVariantParams = z.object({ variantId: z.uuid() })
+
+/** O painel da peça no "O que repor" (F505). */
+export const ReorderVariantResponse = z.object({
+  stock: z.array(
+    z.object({
+      branchId: z.string(),
+      branchName: z.string(),
+      onHand: z.string(),
+      minimumStock: z.string().nullable(),
+    })
+  ),
+  /** Vazio para quem não pode ler compras (`canReadPurchases` falso). */
+  purchases: z.array(
+    z.object({
+      documentId: z.string(),
+      number: z.string().nullable(),
+      status: z.string(),
+      supplierName: z.string(),
+      at: z.string(),
+      quantity: z.string(),
+      unitCost: z.string(),
+    })
+  ),
+  canReadPurchases: z.boolean(),
+})
+export type ReorderVariantResponse = z.infer<typeof ReorderVariantResponse>

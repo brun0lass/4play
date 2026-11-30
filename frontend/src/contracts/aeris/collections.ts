@@ -131,6 +131,16 @@ export const CollectionQueueResponse = z.object({
     promisesToday: z.number().int().nonnegative(),
     brokenPromises: z.number().int().nonnegative(),
     dueSoonAmount: z.string(),
+    /** F556: tudo o que está em aberto no fiado, e em quantos títulos. */
+    outstandingAmount: z.string().optional(),
+    openEntries: z.number().int().nonnegative().optional(),
+    /**
+     * F557: o que vence por semana, desta (a partir de hoje) até 8 à frente.
+     * `weekStart` é a segunda-feira (AAAA-MM-DD); só as semanas com valor.
+     */
+    byWeek: z
+      .array(z.object({ weekStart: z.string(), amount: z.string() }))
+      .optional(),
   }),
   /** Quantos clientes cada aba mostraria, para o número ao lado do nome. */
   counts: z.object({

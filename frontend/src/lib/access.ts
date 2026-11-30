@@ -38,6 +38,8 @@ export type Access = {
   products: boolean
   stock: boolean
   finance: boolean
+  /** O fechamento do mês (F595): resultado e lucro dos sócios — só quem dirige (`report.read`). */
+  closing: boolean
   team: boolean
   /** A tela das costureiras (F231): quem gerencia e a produção. */
   seamstresses: boolean
@@ -76,6 +78,7 @@ export const useAccess = (): Access => {
     products: can('catalog.read') && (isManager || has('atendimento')),
     stock: can('inventory.read') && (isManager || has('producao')),
     finance: can('finance.read'),
+    closing: can('finance.read') && can('report.read'),
     team: can('identity.user.read') || viewer.data?.manages === true,
     seamstresses: can('uniforms.read') && (isManager || viewer.data?.manages === true || has('producao')),
     priceTable: can('uniforms.read') && (isManager || viewer.data?.manages === true || has('atendimento')),

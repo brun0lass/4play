@@ -217,6 +217,18 @@ export const ExchangeSummary = z.object({
   completedAt: z.string().nullable(),
   createdAt: z.string(),
   version: z.number().int(),
+  /**
+   * F548 (canvas "Trocas"): o que voltou, na linha da lista. Opcionais: um
+   * servidor anterior não manda, e a linha só não mostra a peça.
+   */
+  originalSaleAt: z.string().nullable().optional(),
+  returnedFirst: z.string().nullable().optional(),
+  returnedLines: z.number().int().nonnegative().optional(),
+  returnedPieces: z.string().optional(),
+  returnedDisposition: z
+    .enum(['restocked', 'written_off', 'mixed'])
+    .nullable()
+    .optional(),
 })
 
 export type ExchangeSummary = z.infer<typeof ExchangeSummary>
@@ -564,3 +576,32 @@ export const RejectExchangeRequest = z.object({
 })
 
 export type RejectExchangeRequest = z.input<typeof RejectExchangeRequest>
+
+/**
+ * Defeito por marca — F547 (canvas "Trocas", 29/11).
+ *
+ * Por marca, nos últimos 30 dias: as peças que voltaram com defeito e foram
+ * baixadas, o que a marca vendeu e o valor baixado. A taxa é a tela que faz
+ * (baixadas ÷ vendidas): a rota devolve os dois números, não a divisão.
+ */
+export const DefectsByBrandQuery = z.object({
+  branchId: z.uuid().optional(),
+})
+export type DefectsByBrandQuery = z.infer<typeof DefectsByBrandQuery>
+
+export const DefectByBrand = z.object({
+  brand: z.string(),
+  /** Peças baixadas por defeito, com 6 casas. */
+  writtenOff: z.string(),
+  /** Peças da marca vendidas no mesmo período, com 6 casas. */
+  sold: z.string(),
+  writtenOffAmount: z.string(),
+})
+export type DefectByBrand = z.infer<typeof DefectByBrand>
+
+export const DefectsByBrandResponse = z.object({
+  items: z.array(DefectByBrand),
+  /** Baixado por defeito em peça sem marca (de fora ou sem cadastro). */
+  withoutBrandAmount: z.string(),
+})
+export type DefectsByBrandResponse = z.infer<typeof DefectsByBrandResponse>

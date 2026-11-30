@@ -439,6 +439,13 @@ export const ChannelOrderLineSummary = z.object({
   unitPrice: z.string(),
   /** Null means nobody has linked this advert to a product yet. */
   variantId: z.string().nullable(),
+  /** A variação do anúncio que o marketplace mandou (F177), para ligar daqui. */
+  externalVariationId: z.string().nullable().default(null),
+  /**
+   * Quanto há para vender desta peça nas filiais do canal (F504): saldo menos
+   * reservado, somado. Nulo quando o anúncio não está ligado a produto.
+   */
+  available: z.string().nullable().default(null),
 })
 
 export const ChannelOrderSummary = z.object({
@@ -456,11 +463,23 @@ export const ChannelOrderSummary = z.object({
   /** A sentence, not a code: whoever reads it is who will fix the mapping. */
   failureReason: z.string().nullable(),
   lines: z.array(ChannelOrderLineSummary),
+  /* ---- a venda em que o pedido virou (F504), lida da venda ligada ---- */
+  salesDocumentNumber: z.string().nullable().default(null),
+  acceptedAt: z.string().nullable().default(null),
+  /** Quem apertou "Aceitar". Nulo: aceito sozinho, ou antes da F504. */
+  acceptedByName: z.string().nullable().default(null),
 })
 
 export const ChannelOrderList = z.object({
   orders: z.array(ChannelOrderSummary),
 })
+
+/** Deixar um pedido de lado (F504): some de "Para fazer", com o motivo. */
+export const ChannelOrderIgnore = z.object({
+  reason: z.string().trim().min(1).max(200).default('Deixado de lado na loja.'),
+})
+
+export type ChannelOrderIgnoreBody = z.input<typeof ChannelOrderIgnore>
 
 export const ChannelOrderListQuery = z.object({
   status: ChannelOrderStatusSchema.optional(),

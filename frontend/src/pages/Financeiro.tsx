@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { clsx } from 'clsx'
-import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Factory, Plus, ReceiptText, RotateCcw, Search } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, BarChart3, ChevronLeft, ChevronRight, Factory, Plus, ReceiptText, RotateCcw, Search, Tags, X } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link } from 'react-router'
 
@@ -9,6 +9,7 @@ import {
   fetchBilled,
   fetchEntries,
   fetchOpenOrders,
+  type Agenda,
   type Ageing,
   type Billed,
   type Direction,
@@ -16,12 +17,16 @@ import {
   type OpenOrders,
 } from '@/api/finance'
 import { useAuth } from '@/auth/AuthProvider'
+import { AgendaPanel } from '@/components/finance/AgendaPanel'
 import { BalanceBar } from '@/components/finance/BalanceBar'
+import { CostCenterOptions, EntryCostCenter, useCostCenters } from '@/components/finance/CostCenterSelect'
+import { CostCentersDialog } from '@/components/finance/CostCentersDialog'
 import { NewEntryDialog } from '@/components/finance/NewEntryDialog'
 import { ReopenDialog } from '@/components/finance/ReopenDialog'
 import { SettleDialog } from '@/components/finance/SettleDialog'
 import { Badge, Button, Empty, ErrorBox, PageHeader, Spinner } from '@/components/ui'
-import { day, int, money } from '@/lib/format'
+import { dayRange, dueState, type Period } from '@/lib/finance-closing'
+import { day, int, money, todaySP } from '@/lib/format'
 import { errorMessage } from '@/lib/http'
 import { STAGE_META } from '@/lib/uniforms'
 
@@ -29,6 +34,8 @@ import { STAGE_META } from '@/lib/uniforms'
 type Filter = 'open' | 'overdue' | 'settled' | 'factory'
 
 const PAGE = 30
+/** Até quantos meses para a frente o mês do topo vai: as contas programadas (F594). */
+const MONTHS_AHEAD = 12
 
 const contas = (n: number) => (n === 1 ? '1 conta' : `${String(n)} contas`)
 const pedidos = (n: number) => (n === 1 ? '1 pedido' : `${String(n)} pedidos`)
@@ -59,6 +66,20 @@ const ORIGIN_LABEL: Record<Entry['originType'], string> = {
   commission: 'Comissão',
 }
 
+const PERIOD_LABEL: Record<Period, string> = {
+  overdue: 'vencido',
+  today: 'vence hoje',
+  week: 'vence até domingo',
+  month: 'vence até o fim do mês',
+}
+
+/** O dia antes de `day` (`AAAA-MM-DD`). */
+const dayBefore = (value: string) => {
+  const date = new Date(`${value}T12:00:00Z`)
+  date.setUTCDate(date.getUTCDate() - 1)
+  return date.toISOString().slice(0, 10)
+}
+
 const overdueOf = (ageing: Ageing | undefined) =>
   ageing?.buckets.filter((b) => b.bucket !== 'current').reduce((sum, b) => ({ amount: sum.amount + Number(b.amount), count: sum.count + b.count }), { amount: 0, count: 0 }) ??
   { amount: 0, count: 0 }
@@ -87,8 +108,15 @@ export const FinanceiroPage = () => {
   // Faturado e para a lista. `allMonths` desliga o recorte da lista.
   const [monthOffset, setMonthOffset] = useState(0)
   const [allMonths, setAllMonths] = useState(false)
+  // Um quadro do painel escolhido (F594): a lista mostra só aquele recorte.
+  const [picked, setPicked] = useState<{ period: Period; direction: Direction; until: string; today: string } | null>(null)
+  // O centro de custo da lista: '' = todos, 'none' = sem centro.
+  const [costFilter, setCostFilter] = useState('')
+  const [managingCenters, setManagingCenters] = useState(false)
   const deferred = useDeferredValue(search.trim())
   const month = monthRange(monthOffset)
+  const centers = useCostCenters()
+  const today = todaySP()
 
   const receivable = useQuery({ queryKey: ['finance', 'ageing', 'receivable'], queryFn: ({ signal }) => fetchAgeing('receivable', signal) })
   const payable = useQuery({ queryKey: ['finance', 'ageing', 'payable'], queryFn: ({ signal }) => fetchAgeing('payable', signal) })
@@ -107,20 +135,26 @@ export const FinanceiroPage = () => {
   })
 
   // Vencidos ignora o mês: uma conta atrasada de outubro não pode sumir em novembro.
-  const byMonth = !allMonths && filter !== 'overdue'
+  // O quadro do painel também: ele já diz o período.
+  const byMonth = !allMonths && filter !== 'overdue' && picked === null
   const range = { from: month.from.toISOString(), to: month.to.toISOString() }
+  // Vencido = venceu ANTES de hoje (o de hoje fica em vermelho, mas ainda não venceu), como o painel.
+  const overdueUntil = dayRange(dayBefore(today), dayBefore(today)).to
+  const pickedRange = picked && picked.period !== 'overdue' ? dayRange(picked.today, picked.until) : null
   const entries = useQuery({
-    queryKey: ['finance', 'entries', direction, filter, deferred, offset, byMonth ? range.from : 'all'],
+    queryKey: ['finance', 'entries', direction, filter, deferred, offset, byMonth ? range.from : 'all', picked, costFilter, today],
     queryFn: ({ signal }) =>
       fetchEntries(
         {
           direction,
           status: filter === 'settled' ? 'settled' : 'open',
-          overdueOnly: filter === 'overdue',
           search: deferred || undefined,
           offset,
           limit: PAGE,
           order: filter === 'settled' ? 'desc' : 'asc',
+          costCenterId: costFilter || undefined,
+          ...(filter === 'overdue' ? { dueTo: overdueUntil } : {}),
+          ...(pickedRange && filter === 'open' ? { dueFrom: pickedRange.from, dueTo: pickedRange.to } : {}),
           // Em aberto: o que vence no mês. Recebidos/Pagos: o que foi quitado no mês.
           ...(byMonth && filter === 'settled' ? { settledFrom: range.from, settledTo: range.to, sort: 'settled_at' as const } : {}),
           ...(byMonth && filter === 'open' ? { dueFrom: range.from, dueTo: range.to } : {}),
@@ -135,14 +169,29 @@ export const FinanceiroPage = () => {
     setDirection(next)
     setFilter(next === 'payable' && nextFilter === 'factory' ? 'open' : nextFilter)
     setOffset(0)
+    setPicked(null)
+  }
+
+  /** Um quadro do painel: a lista mostra o que vence naquele período, daquele lado. */
+  const pick = (period: Period, next: Direction, agenda: Agenda) => {
+    setDirection(next)
+    setFilter(period === 'overdue' ? 'overdue' : 'open')
+    setOffset(0)
+    setPicked({
+      period,
+      direction: next,
+      today: agenda.today,
+      until: period === 'today' ? agenda.today : period === 'week' ? agenda.weekEnd : agenda.monthEnd,
+    })
   }
 
   const canSettle = can('finance.settle')
   const receiving = direction === 'receivable'
   const changeMonth = (next: number) => {
-    setMonthOffset(Math.max(0, next))
+    setMonthOffset(Math.max(-MONTHS_AHEAD, next))
     setAllMonths(false)
     setOffset(0)
+    setPicked(null)
   }
 
   return (
@@ -152,7 +201,20 @@ export const FinanceiroPage = () => {
         title="Financeiro"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <MonthSwitcher label={month.label} canNext={monthOffset > 0} onPrevious={() => changeMonth(monthOffset + 1)} onNext={() => changeMonth(monthOffset - 1)} />
+            <MonthSwitcher label={month.label} canNext={monthOffset > -MONTHS_AHEAD} onPrevious={() => changeMonth(monthOffset + 1)} onNext={() => changeMonth(monthOffset - 1)} />
+            {can('report.read') && (
+              <Link
+                to="/financeiro/fechamento"
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-ink/15 bg-white px-4 text-sm font-bold hover:border-ink/40"
+              >
+                <BarChart3 className="h-4 w-4" /> Fechamento
+              </Link>
+            )}
+            {can('finance.write') && (
+              <Button variant="outline" icon={<Tags className="h-4 w-4" />} onClick={() => setManagingCenters(true)}>
+                Centros de custo
+              </Button>
+            )}
             {can('finance.write') && (
               <Button variant="lime" icon={<Plus className="h-4 w-4" strokeWidth={3} />} onClick={() => setCreating(true)}>
                 Lançar conta
@@ -161,6 +223,9 @@ export const FinanceiroPage = () => {
           </div>
         }
       />
+
+      {/* O que vence: vencido, hoje, semana e mês (sócio, 24/11) */}
+      <AgendaPanel orders={seesFactory ? openOrders.data : null} active={picked} onPick={pick} />
 
       {/* Resumo */}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -227,6 +292,7 @@ export const FinanceiroPage = () => {
                 onClick={() => {
                   setFilter(key)
                   setOffset(0)
+                  setPicked(null)
                 }}
                 className={clsx(
                   'rounded-full border px-3.5 py-1.5 text-xs font-bold transition',
@@ -239,7 +305,17 @@ export const FinanceiroPage = () => {
           </div>
           {filter !== 'factory' && (
             <div className="flex items-center gap-1 text-xs font-bold">
-              {filter === 'overdue' ? (
+              {picked !== null ? (
+                <button
+                  type="button"
+                  onClick={() => setPicked(null)}
+                  className="inline-flex items-center gap-1 rounded-full border border-ink bg-lime px-3 py-1.5 text-ink"
+                  title="Voltar para o mês do topo"
+                >
+                  {PERIOD_LABEL[picked.period]}
+                  {picked.period === 'week' || picked.period === 'month' ? ` (${day(picked.until)})` : ''} <X className="h-3 w-3" />
+                </button>
+              ) : filter === 'overdue' ? (
                 <span className="text-muted">de todos os meses</span>
               ) : (
                 <button
@@ -256,6 +332,24 @@ export const FinanceiroPage = () => {
               )}
             </div>
           )}
+          {filter !== 'factory' && centers.data && centers.data.length > 0 && (
+            <select
+              aria-label="Centro de custo"
+              value={costFilter}
+              onChange={(event) => {
+                setCostFilter(event.target.value)
+                setOffset(0)
+              }}
+              className={clsx(
+                'rounded-full border px-3 py-1.5 text-xs font-bold',
+                costFilter === '' ? 'border-line bg-white' : 'border-ink bg-ink text-white'
+              )}
+            >
+              <option value="">Todos os centros</option>
+              <option value="none">Sem centro de custo</option>
+              <CostCenterOptions centers={centers.data} direction={direction} current={null} />
+            </select>
+          )}
           <div className="relative ml-auto w-full max-w-xs">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
             <input value={search} onChange={(e) => { setSearch(e.target.value); setOffset(0) }} placeholder="Cliente, fornecedor ou descrição" className="field pl-9" />
@@ -270,7 +364,11 @@ export const FinanceiroPage = () => {
         {entries.isError && <ErrorBox message={errorMessage(entries.error)} onRetry={() => void entries.refetch()} />}
         {entries.data?.items.length === 0 && (
           <Empty title={filter === 'overdue' ? 'Nada vencido' : 'Nenhuma conta aqui'}>
-            {byMonth
+            {picked !== null
+              ? `Nenhuma conta ${receiving ? 'a receber' : 'a pagar'} que ${PERIOD_LABEL[picked.period]}.`
+              : costFilter !== ''
+                ? 'Nenhuma conta deste centro de custo aqui. Troque o centro ou o filtro.'
+                : byMonth
               ? `Nada ${filter === 'settled' ? (receiving ? 'recebido' : 'pago') : 'vencendo'} em ${month.label.toLowerCase()}. Troque o mês no topo ou veja todos os meses.`
               : receiving && filter === 'open'
                 ? `O título de um pedido nasce quando ele sai da fábrica (despachado ou retirado).${seesFactory ? ' Até lá, o que ele tem a receber está em "Na fábrica".' : ''}`
@@ -285,25 +383,35 @@ export const FinanceiroPage = () => {
               <strong className="text-ink">{money(entries.data.outstandingTotal)}</strong> em aberto
             </p>
             <div className="scroll-thin -mx-5 overflow-x-auto">
-              <table className="w-full min-w-[820px] text-left text-sm">
+              <table className="w-full min-w-[960px] text-left text-sm">
                 <thead className="text-[11px] tracking-wider text-muted uppercase">
                   <tr className="border-b border-line">
                     <th className="px-5 py-2 font-bold">Vencimento</th>
                     <th className="px-3 py-2 font-bold">{receiving ? 'Cliente' : 'Fornecedor'}</th>
                     <th className="px-3 py-2 font-bold">Descrição</th>
+                    <th className="px-3 py-2 font-bold">Centro de custo</th>
                     <th className="px-3 py-2 text-right font-bold">Valor</th>
                     <th className="px-3 py-2 text-right font-bold">Em aberto</th>
                     <th className="px-5 py-2" />
                   </tr>
                 </thead>
                 <tbody>
-                  {entries.data.items.map((entry) => (
-                    <tr key={entry.id} className={clsx('border-b border-line last:border-0', entry.isOverdue && entry.status === 'open' && 'bg-red-50/60')}>
+                  {entries.data.items.map((entry) => {
+                    // Vencida (antes de hoje) e a que vence hoje ficam em vermelho (sócio, 24/11).
+                    const state = entry.status === 'open' ? dueState(entry.dueAt, today) : 'later'
+                    return (
+                    <tr
+                      key={entry.id}
+                      className={clsx(
+                        'border-b border-line last:border-0',
+                        state === 'overdue' && 'bg-red-100/70 text-red-900',
+                        state === 'today' && 'bg-red-50 text-red-800 shadow-[inset_4px_0_0_0_rgb(220_38_38)]'
+                      )}
+                    >
                       <td className="px-5 py-3 whitespace-nowrap">
-                        <p className="font-bold">{day(entry.dueAt)}</p>
-                        {entry.status === 'open' && entry.isOverdue && (
-                          <Badge tone="danger">{entry.daysOverdue}d em atraso</Badge>
-                        )}
+                        <p className={clsx('font-bold', state !== 'later' && 'text-red-700')}>{day(entry.dueAt)}</p>
+                        {state === 'overdue' && <Badge tone="danger">{Math.max(1, entry.daysOverdue)}d em atraso</Badge>}
+                        {state === 'today' && <Badge tone="danger">Vence hoje</Badge>}
                         {entry.status === 'settled' && entry.settledAt && (
                           <span className="text-[11px] text-emerald-700">{receiving ? 'recebido' : 'pago'} {day(entry.settledAt)}</span>
                         )}
@@ -317,11 +425,14 @@ export const FinanceiroPage = () => {
                           {entry.instalmentCount > 1 ? ` · parcela ${String(entry.instalmentNumber)}/${String(entry.instalmentCount)}` : ''}
                         </p>
                       </td>
+                      <td className="px-3 py-3">
+                        <EntryCostCenter entry={entry} centers={centers.data} canEdit={can('finance.write')} />
+                      </td>
                       <td className="px-3 py-3 text-right">{money(entry.amount)}</td>
                       <td className="px-3 py-3 text-right font-extrabold">{entry.status === 'open' ? money(entry.outstanding) : '—'}</td>
                       <td className="px-5 py-3 text-right whitespace-nowrap">
                         {entry.status === 'open' && canSettle && (
-                          <Button size="sm" variant={entry.isOverdue ? 'ink' : 'outline'} onClick={() => setSettling(entry)}>
+                          <Button size="sm" variant={state === 'later' ? 'outline' : 'danger'} onClick={() => setSettling(entry)}>
                             {receiving ? 'Receber' : 'Pagar'}
                           </Button>
                         )}
@@ -338,7 +449,8 @@ export const FinanceiroPage = () => {
                         )}
                       </td>
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -366,6 +478,7 @@ export const FinanceiroPage = () => {
       <SettleDialog entry={settling} onClose={() => setSettling(null)} />
       <ReopenDialog entry={reopening} onClose={() => setReopening(null)} />
       <NewEntryDialog open={creating} initialDirection={direction} onClose={() => setCreating(false)} />
+      <CostCentersDialog open={managingCenters} onClose={() => setManagingCenters(false)} />
     </div>
   )
 }

@@ -348,3 +348,52 @@ export const DashboardReceivedResponse = z.object({
 export type DashboardReceivedResponse = z.infer<
   typeof DashboardReceivedResponse
 >
+
+/**
+ * O Início do gerente — F487. Hoje contra o mesmo dia da semana (não contra
+ * ontem), e a fila do que espera por ele. Mesma permissão do painel.
+ */
+export const DashboardHomeQuery = DashboardNowQuery
+export type DashboardHomeQuery = z.input<typeof DashboardHomeQuery>
+
+const HourRevenue = z.object({
+  hour: z.number().int().min(0).max(23),
+  revenue: money,
+})
+
+export const DashboardHomeResponse = z.object({
+  /** Hoje (`weeksAgo` 0) e os 5 mesmos dias da semana antes. */
+  days: z.array(
+    z.object({
+      day: z.string(),
+      weeksAgo: z.number().int().nonnegative(),
+      revenue: money,
+      /** O que esse dia tinha vendido até a hora de agora. */
+      revenueUntilNow: money,
+      count: z.number().int().nonnegative(),
+      customers: z.number().int().nonnegative(),
+    })
+  ),
+  todayByHour: z.array(HourRevenue),
+  /** A média dos 4 últimos mesmos dias da semana com venda; null sem nenhum. */
+  typical: z
+    .object({
+      days: z.array(z.string()),
+      revenue: money,
+      revenueUntilNow: money,
+      customers: z.number().int().nonnegative(),
+      byHour: z.array(HourRevenue),
+    })
+    .nullable(),
+  zeroedSelling: z.object({
+    variants: z.number().int().nonnegative(),
+    units: z.string(),
+  }),
+  adjustments: z.object({
+    last30Days: z.number().int().nonnegative(),
+    withoutNote30Days: z.number().int().nonnegative(),
+    withoutNoteToday: z.number().int().nonnegative(),
+  }),
+  maxConversationsToday: z.number().int().nonnegative(),
+})
+export type DashboardHomeResponse = z.infer<typeof DashboardHomeResponse>
