@@ -84,6 +84,8 @@ const SalesTotals = z.object({
   averageTicket: money,
   /** O que saiu de desconto: soma de `subtotal − total` das vendas. */
   discountTotal: money,
+  /** Taxas de entrega dessas vendas: à parte, fora do `revenue` (F624). */
+  deliveryFees: money.default('0.00'),
   cancelled: CountAmount,
   /**
    * Custo do que foi vendido, lucro e margem (F161).

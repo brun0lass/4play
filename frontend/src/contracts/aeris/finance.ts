@@ -306,6 +306,55 @@ export const SettleSplitRequest = z.object({
 
 export type SettleSplitRequest = z.infer<typeof SettleSplitRequest>
 
+/**
+ * Pagar vários títulos de uma vez, em uma ou mais formas (F607).
+ *
+ * Na cobrança, quem paga marca os títulos e diz "metade no Pix, o resto no
+ * dinheiro". As formas cobrem os títulos do vencimento mais antigo para o mais
+ * novo, na ordem em que foram informadas; o que faltar fica em aberto no
+ * último. Tudo numa transação: ou entra tudo, ou nada.
+ */
+export const SettleManyRequest = z.object({
+  entries: z
+    .array(
+      z.object({
+        id: z.string(),
+        version: z.number().int().positive(),
+      })
+    )
+    .min(1)
+    .max(60),
+  parts: z
+    .array(
+      z.object({
+        paymentMethodId: z.string(),
+        amount: amountString('O valor'),
+      })
+    )
+    .min(1)
+    .max(6),
+  cashSessionId: z.string().min(1).nullable().default(null),
+  /** F293: a liberação do gerente, como no `/settle`. */
+  creditAuthorisationId: z.string().min(1).nullable().default(null),
+  note: z.string().trim().max(500).nullable().default(null),
+})
+
+export type SettleManyRequest = z.infer<typeof SettleManyRequest>
+
+export const SettleManyResponse = z.object({
+  /** O que entrou, somando as formas. */
+  paidAmount: z.string(),
+  entries: z.array(
+    z.object({
+      id: z.string(),
+      status: z.string(),
+      outstanding: z.string(),
+    })
+  ),
+})
+
+export type SettleManyResponse = z.infer<typeof SettleManyResponse>
+
 export const ReverseSettlementRequest = z.object({
   version: z.number().int().positive(),
   note: z.string().trim().max(500).nullable().default(null),

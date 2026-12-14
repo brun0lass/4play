@@ -54,6 +54,7 @@ import {
 } from '@/components/ui'
 import { useAccess } from '@/lib/access'
 import { day, int, todaySP } from '@/lib/format'
+import { ColorDots } from '@/lib/grade-color'
 import { ApiError, UserError, errorMessage } from '@/lib/http'
 import {
   keys,
@@ -73,6 +74,8 @@ import {
   canMoveStage,
   canWork,
   cellLabel,
+  colorKey,
+  colorName,
   isFactorySector,
   orderRef,
   personLabel,
@@ -242,7 +245,7 @@ export const SetoresPage = () => {
     <div>
       <PageHeader kicker="Chão de fábrica" title="Setores">
         <p className="mt-2 max-w-2xl text-sm font-semibold text-muted">
-          Cada setor vê o que tem para fazer, por peça e tamanho. Marque embaixo
+          Cada setor vê o que tem para fazer, por peça, cor e tamanho. Marque embaixo
           quantas já foram feitas e mande as feitas para o próximo setor — o
           resto continua aqui.
         </p>
@@ -370,15 +373,20 @@ export const SetoresPage = () => {
   )
 }
 
-/** As células agrupadas por peça, para a grade: linhas são peças, colunas tamanhos. */
+/**
+ * As células agrupadas por peça, para a grade: linhas são peças, colunas
+ * tamanhos. Na grade, cada cor é uma linha (F630 do Aeris): "Camisa · Azul" e
+ * "Camisa · Verde", cada uma com os seus tamanhos, como no pedido. No
+ * personalizado a cor não separa: cada pessoa já é a sua célula.
+ */
 const byPiece = (cells: readonly SectorCellType[]) => {
-  const groups: { piece: string; cells: SectorCellType[] }[] = []
+  const groups: { key: string; piece: string; color: string; cells: SectorCellType[] }[] = []
   for (const cell of cells) {
-    const group = groups.find(
-      (item) => pieceKey(item.piece) === pieceKey(cell.piece)
-    )
+    const color = cell.person ? '' : cell.color
+    const key = `${pieceKey(cell.piece)}|${colorKey(color)}`
+    const group = groups.find((item) => item.key === key)
     if (group) group.cells.push(cell)
-    else groups.push({ piece: cell.piece, cells: [cell] })
+    else groups.push({ key, piece: cell.piece, color, cells: [cell] })
   }
   return groups
 }
@@ -793,9 +801,21 @@ const SectorCard = ({
           ) : (
             <div className="space-y-3">
               {byPiece(gradeCells).map((group) => (
-                <div key={group.piece}>
-                  <p className="mb-1.5 text-xs font-extrabold tracking-wide uppercase">
+                <div key={group.key}>
+                  <p className="mb-1.5 flex flex-wrap items-center gap-x-1.5 text-xs font-extrabold tracking-wide uppercase">
                     {group.piece}
+                    {colorName(group.color) !== '' && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-line bg-paper px-2 py-0.5 text-[11px] tracking-normal normal-case">
+                        <ColorDots block={group.color} className="h-3 w-3" />
+                        {colorName(group.color)}
+                      </span>
+                    )}
+                    {/* Com mais de uma cor na peça, o total da cor ajuda a conferir. */}
+                    {colorName(group.color) !== '' && (
+                      <span className="text-[11px] font-bold tracking-normal text-muted normal-case">
+                        {int(group.cells.reduce((sum, cell) => sum + cell.quantity, 0))} peças
+                      </span>
+                    )}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {group.cells.map((cell) => (
@@ -846,7 +866,7 @@ const SectorCard = ({
               </header>
               <div className="space-y-2.5">
                 {byPiece(personCells).map((group) => (
-                  <div key={group.piece}>
+                  <div key={group.key}>
                     <p className="mb-1 text-[11px] font-extrabold tracking-wide text-muted uppercase">{group.piece}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {group.cells.map((cell) => (
@@ -1393,6 +1413,13 @@ const PersonTop = ({ cell }: { cell: SectorCellType }) => {
       >
         {person.name || 'Só número'}
       </span>
+      {/* A cor da peça da pessoa (F630 do Aeris): só para conferir, não separa. */}
+      {colorName(cell.color) !== '' && (
+        <span className="inline-flex max-w-full items-center gap-1 text-[10px] leading-none font-bold text-muted">
+          <ColorDots block={cell.color} className="h-2.5 w-2.5" />
+          <span className="truncate">{colorName(cell.color)}</span>
+        </span>
+      )}
     </div>
   )
 }

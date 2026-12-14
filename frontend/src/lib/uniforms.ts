@@ -347,39 +347,77 @@ export type Part = {
 export const piecesTotal = (pieces: readonly PieceCount[]): number =>
   pieces.reduce((sum, count) => sum + count.quantity, 0)
 
+/** O que a célula precisa para a chave e o rótulo (a cor é da F630 do Aeris). */
+type CellLike = Pick<PieceCount, 'piece' | 'size'> & {
+  person?: PieceCount['person']
+  color?: string
+}
+
+/**
+ * A cor como chave — a mesma regra do Aeris (`colorKey`, F630): sem espaço
+ * sobrando, minúscula, a barra vertical vira "/"; vazia ou "—" é sem cor.
+ */
+export const colorKey = (color: string | null | undefined): string => {
+  const key = (color ?? '').trim().replace(/\s+/g, ' ').replace(/\|/g, '/').toLocaleLowerCase('pt-BR')
+  return key === '—' ? '' : key
+}
+
 /**
  * A célula como chave — a mesma regra do Aeris (`cellKey`): "camisa|M"; no
- * personalizado, com a pessoa: "camisa|M|joão#10" (F263).
+ * personalizado, com a pessoa: "camisa|M|joão#10" (F263); na peça da grade
+ * com cor, a cor depois de uma parte vazia: "camisa|M||azul" (F630).
  */
-export const cellKey = (count: Pick<PieceCount, 'piece' | 'size'> & { person?: PieceCount['person'] }): string =>
-  count.person
-    ? `${pieceKey(count.piece)}|${count.size ?? ''}|${count.person.key}`
-    : `${pieceKey(count.piece)}|${count.size ?? ''}`
+export const cellKey = (count: CellLike): string => {
+  const base = `${pieceKey(count.piece)}|${count.size ?? ''}`
+  if (count.person) return `${base}|${count.person.key}`
+  const tint = colorKey(count.color)
+  return tint === '' ? base : `${base}||${tint}`
+}
 
 /** "JOÃO 10", "10" no só-número, "STAFF" sem número — quem é o personalizado. */
 export const personLabel = (person: NonNullable<PieceCount['person']>): string =>
   [person.name, person.number].filter(Boolean).join(' ') || 'Sem nome'
 
-/** "Camisa M", ou só "Camisa" quando a leva antiga não sabe o tamanho. */
-export const cellLabel = (count: Pick<PieceCount, 'piece' | 'size'> & { person?: PieceCount['person'] }): string => {
-  const base = count.size === null ? count.piece : `${count.piece} ${count.size}`
+/** A cor para ler, sem o RGB da cor de fora da lista: "Azul piscina", "" sem cor. */
+export const colorName = (color: string | null | undefined): string => {
+  if (colorKey(color) === '') return ''
+  const text = (color ?? '').trim().replace(/\s+/g, ' ')
+  return text.replace(/#[0-9a-f]{6}\b/gi, '').replace(/\s+/g, ' ').trim() || text
+}
+
+/** A peça com a cor da grade: "Camisa Azul"; sem cor, e no personalizado, só a peça. */
+const pieceWithColor = (count: CellLike): string => {
+  const tint = count.person ? '' : colorName(count.color)
+  return tint === '' ? count.piece : `${count.piece} ${tint}`
+}
+
+/**
+ * "Camisa M", ou só "Camisa" quando a leva antiga não sabe o tamanho; com a
+ * cor da grade, "Camisa Azul M" (F630).
+ */
+export const cellLabel = (count: CellLike): string => {
+  const piece = pieceWithColor(count)
+  const base = count.size === null ? piece : `${piece} ${count.size}`
   return count.person ? `${base} · ${personLabel(count.person)}` : base
 }
 
-/** "10 Camisa (1 P · 9 M) · 5 Shorts (M)": por peça, e os tamanhos dela. */
+/**
+ * "10 Camisa (1 P · 9 M) · 5 Shorts (M)": por peça, e os tamanhos dela. Cada
+ * cor da grade é um grupo: "10 Camisa Azul (M) · 10 Camisa Verde (M)" (F630).
+ */
 export const piecesText = (pieces: readonly PieceCount[]): string => {
   if (pieces.length === 0) return 'Sem grade'
-  const groups: { piece: string; total: number; sizes: PieceCount[] }[] = []
+  const groups: { key: string; piece: string; total: number; sizes: PieceCount[] }[] = []
   for (const count of pieces) {
-    const group = groups.find(
-      (item) => pieceKey(item.piece) === pieceKey(count.piece)
-    )
+    const key = `${pieceKey(count.piece)}|${count.person ? '' : colorKey(count.color)}`
+    const group = groups.find((item) => item.key === key)
     if (group) {
       group.total += count.quantity
       group.sizes.push(count)
     } else
       groups.push({
-        piece: count.piece,
+        key,
+        piece: pieceWithColor(count),
         total: count.quantity,
         sizes: [count],
       })

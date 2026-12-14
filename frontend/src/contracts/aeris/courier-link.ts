@@ -16,9 +16,11 @@ export const DeliveryReadyItem = z.object({
   address: z.string().nullable(),
   district: z.string().nullable(),
   totalAmount: z.string(),
+  /** A taxa de entrega, fora do total das peças (F624). */
+  deliveryFee: z.string().default('0.00'),
   /** O que já entrou: pago inteiro quando é igual ao total. */
   paidAmount: z.string(),
-  /** O que o motoboy cobra na rua: o total menos o que já entrou. */
+  /** O que o motoboy cobra na rua: peças e taxa, menos o que já entrou. */
   toCollect: z.string(),
   notes: z.string().nullable(),
   markedAt: z.string(),
@@ -35,6 +37,15 @@ export type DeliveryReadyListResponse = z.infer<
   typeof DeliveryReadyListResponse
 >
 
+/** O que o motoboy recebe na porta, por forma, e o troco a levar (F625). */
+export const AtTheDoor = z.object({
+  cash: z.string(),
+  pix: z.string(),
+  card: z.string(),
+  change: z.string().nullable(),
+})
+export type AtTheDoor = z.infer<typeof AtTheDoor>
+
 export const CourierTrip = z.object({
   documentId: z.string(),
   number: z.string().nullable(),
@@ -44,6 +55,15 @@ export const CourierTrip = z.object({
   dispatchedAt: z.string(),
   /** O que falta acertar com a caixa; "0.00" quando já deu baixa. */
   outstanding: z.string(),
+  /** Para onde vai: o combinado ao fechar, ou o do cadastro (F625). */
+  address: z.string().nullable().default(null),
+  notes: z.string().nullable().default(null),
+  /** O que cobrar na porta, em que forma, e o troco (F625). */
+  collect: AtTheDoor.nullable().default(null),
+  /** Esta ida, para o celular sem sinal; nula sem as regras (F625). */
+  attemptId: z.string().nullable().default(null),
+  attempt: z.number().int().default(1),
+  leftAt: z.string().nullable().default(null),
   /** A hora do "Entreguei" (F508); nulo enquanto está na rua. */
   deliveredAt: z.string().nullable().default(null),
   /** O "Não consegui" (F509); nulo se não houve. */
@@ -60,6 +80,14 @@ export const DeliveredResponse = z.object({
   deliveredAt: z.string(),
 })
 export type DeliveredResponse = z.infer<typeof DeliveredResponse>
+
+/** O "Entreguei" do celular, que pode chegar depois, sem sinal (F625). */
+export const CourierOutcomeStamp = z.object({
+  attemptId: z.uuid().optional(),
+  /** A hora do aparelho; o servidor a segura entre a saída e agora. */
+  at: z.iso.datetime({ offset: true }).optional(),
+})
+export type CourierOutcomeStamp = z.input<typeof CourierOutcomeStamp>
 
 /**
  * Uma entrega do dia na tela Entregas da loja (F508): o que saiu hoje e o
@@ -87,6 +115,11 @@ export const DeliveryDayItem = z.object({
   /** A saída (rota) que o motoboy pegou no celular (F510). */
   runId: z.string().nullable().default(null),
   runRegion: z.string().nullable().default(null),
+  /** Em que ida está, e quando ela saiu (F625). */
+  attempt: z.number().int().default(1),
+  leftAt: z.string().nullable().default(null),
+  /** A parte em dinheiro vivo do que falta acertar (F625). */
+  cash: z.string().nullable().default(null),
 })
 export type DeliveryDayItem = z.infer<typeof DeliveryDayItem>
 
@@ -136,6 +169,8 @@ export const CourierDeviceMeResponse = z.object({
   shared: z.boolean().default(false),
   /** Os entregadores para escolher; vazio no link de um motoboy. */
   couriers: z.array(CourierChoice).default([]),
+  /** O caixa é quem lança: não há lista para pegar (F625). */
+  launchedByCashier: z.boolean().default(false),
 })
 export type CourierDeviceMeResponse = z.infer<typeof CourierDeviceMeResponse>
 
@@ -222,11 +257,14 @@ export const DeliveryFailReason = z.enum([
   'wrong-address',
   'refused',
   'no-money',
+  // Não é do cliente (F625): não cobra taxa de novo.
+  'store',
+  'courier',
   'other',
 ])
 export type DeliveryFailReason = z.infer<typeof DeliveryFailReason>
 
-export const DeliveryFailedRequest = z.object({
+export const DeliveryFailedRequest = CourierOutcomeStamp.extend({
   reason: DeliveryFailReason,
   note: z.string().trim().max(300).nullable().optional(),
 })
@@ -253,6 +291,13 @@ export type DeliverySettings = z.infer<typeof DeliverySettings>
 export const DeliveryRegion = z.object({
   name: z.string().trim().min(1).max(40),
   isCenter: z.boolean(),
+  /** Quanto o cliente paga nesta região (F624); ausente: não mexe. */
+  feeAmount: MoneyText.nullable().optional(),
+  /** A partir de quanto em peças a entrega sai de graça. */
+  feeFreeFrom: MoneyText.nullable().optional(),
+  /** Quanto a loja paga ao motoboy (F626); só para quem opera o caixa. */
+  payMoto: MoneyText.nullable().optional(),
+  payFoot: MoneyText.nullable().optional(),
   /** Os bairros como a tela os mostra; o servidor guarda sem acento. */
   districts: z.array(z.string().trim().min(1).max(80)).max(500),
 })
@@ -273,12 +318,18 @@ export const DeliveryConfigResponse = z.object({
   /** Os bairros que recebem entrega, do que mais recebe para o que menos. */
   districts: z.array(DeliveryDistrict),
   settings: DeliverySettings,
+  /** Fora desta cidade o gerente digita a taxa (F624). */
+  homeCity: z.string().nullable().default(null),
+  /** Busca de troca de graça com pedido acima disto (F626). */
+  exchangeFreeAbove: z.string().nullable().default(null),
 })
 export type DeliveryConfigResponse = z.infer<typeof DeliveryConfigResponse>
 
 export const SaveDeliveryConfigRequest = z.object({
   regions: z.array(DeliveryRegion).max(30),
   settings: DeliverySettings,
+  homeCity: z.string().trim().min(1).max(120).nullable().optional(),
+  exchangeFreeAbove: MoneyText.nullable().optional(),
 })
 export type SaveDeliveryConfigRequest = z.input<
   typeof SaveDeliveryConfigRequest
@@ -306,6 +357,33 @@ export const SaveCourierPayRuleRequest = z.object({
 export type SaveCourierPayRuleRequest = z.input<
   typeof SaveCourierPayRuleRequest
 >
+
+/**
+ * A segunda ida com as regras ligadas (F625): quem leva, e a taxa nova quando
+ * o gerente digita. Sem corpo, vai com o mesmo motoboy e a taxa da tabela.
+ */
+export const DeliveryRetryRequest = z.object({
+  courierPartyId: z.uuid().optional(),
+  fee: z
+    .object({ amount: MoneyText, reason: z.string().trim().min(1).max(200) })
+    .optional(),
+})
+export type DeliveryRetryRequest = z.infer<typeof DeliveryRetryRequest>
+
+export const SecondTripResponse = z.object({
+  reason: z.string().nullable(),
+  /** Nulo: falta o gerente dizer. */
+  fee: z.string().nullable(),
+  why: z.enum([
+    'customer',
+    'not-customer',
+    'unknown',
+    'same-trip',
+    'free',
+    'ask-manager',
+  ]),
+})
+export type SecondTripResponse = z.infer<typeof SecondTripResponse>
 
 /** "Mandar de novo" (F510): a entrega que voltou sai de novo com o mesmo motoboy. */
 export const DeliveryRetryResponse = z.object({

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { moveBatch, moveStage, splitBatch } from '@/api/uniforms'
 import { useToast } from '@/components/Toast'
 import { Button, ErrorBox, Modal } from '@/components/ui'
+import { ColorDots } from '@/lib/grade-color'
 import { ApiError, errorMessage } from '@/lib/http'
 import { keys, usePrinters, useViewer } from '@/lib/queries'
 import {
@@ -15,9 +16,11 @@ import {
   canMoveStage,
   cellKey,
   cellLabel,
+  colorName,
   entersFactory,
   orderRef,
   partLabel,
+  personLabel,
   piecesTotal,
   type Part,
   type Stage,
@@ -88,7 +91,14 @@ export const SplitBatchDialog = ({ part, onClose }: { part: Part | null; onClose
         sourceBatchId: part.batch?.id ?? null,
         from,
         to,
-        pieces: chosen.map((count) => ({ piece: count.piece, size: count.size, quantity: quantityOf(cellKey(count)), person: count.person?.key ?? null })),
+        pieces: chosen.map((count) => ({
+          piece: count.piece,
+          size: count.size,
+          quantity: quantityOf(cellKey(count)),
+          person: count.person?.key ?? null,
+          // A cor da célula da grade (F630 do Aeris); sem tamanho (a leva antiga), todas.
+          color: count.person || count.size === null ? null : count.color,
+        })),
         printerIds,
         force,
       })
@@ -166,7 +176,7 @@ export const SplitBatchDialog = ({ part, onClose }: { part: Part | null; onClose
           </p>
 
           <div>
-            <p className="mb-2 text-xs font-extrabold tracking-wide uppercase">Quantas de cada peça e tamanho</p>
+            <p className="mb-2 text-xs font-extrabold tracking-wide uppercase">Quantas de cada peça, cor e tamanho</p>
             {pieces.length === 0 && (
               <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900">
                 Este pedido ainda não tem grade. Preencha a grade e os personalizados antes de dividir.
@@ -175,9 +185,18 @@ export const SplitBatchDialog = ({ part, onClose }: { part: Part | null; onClose
             <div className="grid gap-2 sm:grid-cols-2">
               {pieces.map((count) => (
                 <label key={cellKey(count)} className="flex items-center justify-between gap-3 rounded-2xl border border-line px-3 py-2">
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-bold">{cellLabel(count)}</span>
-                    <span className="text-[11px] text-muted">tem {count.quantity}</span>
+                  <span className="min-w-0" title={cellLabel(count)}>
+                    <span className="block truncate text-sm font-bold">{count.piece}</span>
+                    {/* A cor e o tamanho embaixo: o nome comprido da peça não os esconde (F630). */}
+                    <span className="flex min-w-0 items-center gap-1 text-[11px] text-muted">
+                      {!count.person && <ColorDots block={count.color} className="h-2.5 w-2.5" />}
+                      <span className="truncate">
+                        {[count.person ? '' : colorName(count.color), count.size ?? '', count.person ? personLabel(count.person) : '']
+                          .filter(Boolean)
+                          .concat(`tem ${String(count.quantity)}`)
+                          .join(' · ')}
+                      </span>
+                    </span>
                   </span>
                   <span className="flex items-center gap-1.5">
                     <input

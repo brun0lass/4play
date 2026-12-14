@@ -302,6 +302,11 @@ export const ProductionPieceCount = z.object({
   quantity: z.number().int(),
   /** O personalizado (F263); nulo é peça da grade. */
   person: PieceOwnerSchema.nullable().default(null),
+  /**
+   * A cor, como a grade escreve ("Azul royal"); vazia é sem cor (F630). Na
+   * peça da grade, cada cor é uma célula; no personalizado é só para mostrar.
+   */
+  color: z.string().default(''),
 })
 
 export type ProductionPieceCountType = z.infer<typeof ProductionPieceCount>
@@ -837,6 +842,12 @@ export const SplitBatchRequest = z.object({
         quantity: z.number().int().min(1).max(100_000),
         /** A pessoa do personalizado (`person.key`, F263); só com o tamanho. */
         person: z.string().min(1).max(120).nullable().default(null),
+        /**
+         * A cor da peça da grade (F630), o texto de `color`. Com o tamanho,
+         * nula ou vazia é a célula sem cor; sem o tamanho, nula é a peça em
+         * todas as cores.
+         */
+        color: z.string().trim().max(60).nullable().default(null),
       })
     )
     .min(1, 'Escolha quantas peças vão para a leva nova.')
@@ -1993,6 +2004,11 @@ export const SectorCellSchema = z.object({
   done: z.number().int(),
   /** O personalizado, conferido nome por nome (F263); nulo é peça da grade. */
   person: PieceOwnerSchema.nullable().default(null),
+  /**
+   * A cor da peça (F630), como a grade escreve; vazia é sem cor. Na grade,
+   * cada cor é uma célula (a chave tem a cor); no personalizado, só mostra.
+   */
+  color: z.string().default(''),
 })
 
 export type SectorCellType = z.infer<typeof SectorCellSchema>

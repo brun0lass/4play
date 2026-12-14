@@ -64,6 +64,35 @@ const Text = (max: number) => z.string().trim().min(1).max(max)
 
 export const RepairStage = z.enum(REPAIR_STAGE_VALUES)
 
+/** O tipo da senha de desbloqueio do aparelho (migração 0239). */
+export const REPAIR_DEVICE_LOCK_KIND_VALUES = ['pin', 'senha', 'desenho'] as const
+export type RepairDeviceLockKind = (typeof REPAIR_DEVICE_LOCK_KIND_VALUES)[number]
+
+/** Desenho: pontos de 1 a 9 com hífen ("1-5-9-6"), de 4 a 9 pontos, sem repetir. */
+export const isRepairLockPattern = (value: string): boolean => {
+  if (!/^[1-9](-[1-9]){3,8}$/u.test(value)) return false
+  const points = value.split('-')
+  return new Set(points).size === points.length
+}
+
+/**
+ * A senha do aparelho fica na OS só até ela fechar (entregue, sem conserto ou
+ * cancelada) e nunca vai ao link do cliente.
+ */
+export const RepairDeviceLock = z
+  .object({ kind: z.enum(REPAIR_DEVICE_LOCK_KIND_VALUES), value: z.string().min(1).max(64) })
+  .superRefine((lock, ctx) => {
+    if (lock.kind === 'pin' && !/^[0-9]{4,16}$/u.test(lock.value)) {
+      ctx.addIssue({ code: 'custom', path: ['value'], message: 'O PIN tem só números, de 4 a 16.' })
+    }
+    if (lock.kind === 'desenho' && !isRepairLockPattern(lock.value)) {
+      ctx.addIssue({ code: 'custom', path: ['value'], message: 'O desenho liga pelo menos 4 pontos, sem repetir.' })
+    }
+    if (lock.kind === 'senha' && lock.value.trim() === '') {
+      ctx.addIssue({ code: 'custom', path: ['value'], message: 'A senha está vazia.' })
+    }
+  })
+
 export const CreateRepairOrderRequest = z.object({
   partyId: z.uuid(),
   device: z.object({
@@ -78,6 +107,7 @@ export const CreateRepairOrderRequest = z.object({
   accessories: z.array(Text(60)).max(20).default([]),
   testMode: z.enum(REPAIR_TEST_MODE_VALUES).default('cliente_acompanha'),
   testNote: Text(500).nullable().default(null),
+  deviceLock: RepairDeviceLock.nullable().default(null),
   technicianUserId: z.uuid().nullable().default(null),
   expectedReady: ReadyAt.nullable().default(null),
   warrantyOfOrderId: z.uuid().nullable().default(null),
@@ -96,6 +126,7 @@ export const UpdateRepairOrderRequest = z.object({
   expectedReady: ReadyAt.nullable().optional(),
   testMode: z.enum(REPAIR_TEST_MODE_VALUES).optional(),
   testNote: Text(500).nullable().optional(),
+  deviceLock: RepairDeviceLock.nullable().optional(),
   accessories: z.array(Text(60)).max(20).optional(),
   /** Corrigir o cliente (F322): só antes do pedido nascer, que leva o cliente junto. */
   partyId: z.uuid().optional(),
@@ -256,6 +287,7 @@ export const RepairOrderDetail = z.object({
     accessories: z.array(z.string()),
     testMode: z.enum(REPAIR_TEST_MODE_VALUES),
     testNote: z.string().nullable(),
+    deviceLock: z.object({ kind: z.enum(REPAIR_DEVICE_LOCK_KIND_VALUES), value: z.string() }).nullable(),
     diagnosis: z.string().nullable(),
     expectedStart: z.string().nullable(),
     diagnosisFee: z.string(),

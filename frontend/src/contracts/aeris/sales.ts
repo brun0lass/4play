@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { ClosingSummary } from './closing.ts'
 import { PaymentMethodSummary } from './payments.ts'
 
 /**
@@ -307,6 +308,15 @@ export const SalesDocumentSummary = z.object({
     .nullable()
     .default(null),
   /**
+   * O combinado ao fechar (F622), só na lista. Nulo sem fechamento.
+   */
+  closing: ClosingSummary.nullable().default(null),
+  /**
+   * Quando este orçamento sem fechar vence sozinho (F627). Nulo quando não
+   * vence: fechado, com Pix a caminho, ou conta sem as regras do caminho.
+   */
+  expiresAt: z.string().nullable().default(null),
+  /**
    * O saldo de vale do cliente (Eduardo, 26/11), na lista: só no orçamento ou
    * pedido aberto, só com saldo, e só para quem tem `exchange.read`. Nulo no
    * resto — e no detalhe.
@@ -523,6 +533,14 @@ export const SalesDocumentListQuery = z.object({
     .optional()
     .transform((value) => (value === undefined ? undefined : value === 'true')),
   /**
+   * Só o que ainda está na loja (F623): o orçamento enviado ou aceito e o
+   * pedido em rascunho ou confirmado. Os dois do meio sumiam da tela.
+   */
+  inStore: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === 'true')),
+  /**
    * Esconde o pedido que espera na fila da rota (F266): "Esperando retirada"
    * lista pedidos confirmados, e o da fila não é retirada.
    */
@@ -606,6 +624,8 @@ export type SalesDocumentListRequest = {
   sold?: boolean | undefined
   /** Só orçamento aberto: rascunho, enviado ou aceito (F283). */
   openQuotes?: boolean | undefined
+  /** Só o que ainda está na loja (F623). */
+  inStore?: boolean | undefined
   /** Só do MAX, ou só da loja (F472). */
   origin?: 'max' | 'staff' | undefined
   /** Por onde vendeu (F503). */

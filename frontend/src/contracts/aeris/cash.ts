@@ -376,6 +376,8 @@ export const CloseCashSessionRequest = z.object({
   floatLeft: nonNegativeAmountField.optional(),
   /** A senha do gerente que libera o fechamento (F512). */
   authorisationId: z.uuid().optional(),
+  /** O gerente fecha com entrega na rua, dizendo por quê (F625). */
+  openDeliveriesReason: z.string().trim().min(3).max(300).optional(),
   /** The version the client last saw. A stale one is refused with 409. */
   version: z.number().int().positive(),
 })
